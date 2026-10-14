@@ -1,0 +1,7 @@
+.text	vsize=14354736	va=0x1000	rawsize=14354944	rawptr=0x400
+.rdata	vsize=5845512	va=0xdb2000	rawsize=5846016	rawptr=0xdb0e00
+.data	vsize=46024	va=0x1346000	rawsize=34304	rawptr=0x1344200
+.pdata	vsize=741960	va=0x1352000	rawsize=742400	rawptr=0x134c800
+.taubndl	vsize=16	va=0x1408000	rawsize=512	rawptr=0x1401c00
+.rsrc	vsize=43144	va=0x1409000	rawsize=43520	rawptr=0x1401e00
+.reloc	vsize=48328	va=0x1414000	rawsize=48640	rawptr=0x140c800

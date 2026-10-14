@@ -1,0 +1,37 @@
+# Known limitations and open questions
+
+## Evidence limits (about the original)
+
+1. **No native analysis.** REA has no native provider on this host (no JDK/Ghidra, Hopper or IDA); installing a large
+   toolchain silently was out of bounds. All statements about PictureEcho are string/SQL/crate/section level or from two
+   REA artifact inspections. See `evidence/findings.md` for the exact coverage.
+2. **No isolated runtime run of the original.** No VM/sandbox was used. The only runtime datum is a passive read of
+   process counters of the user's already-running instance (F-017). Hence "parity" is *static-evidence parity of the
+   workflows*, not runtime-tested parity.
+3. The original's front-end bundle (UI text/layout) is compressed inside the executable and was not extracted; DupeLens's UI
+   is an independent design.
+4. Unknowns U-001..U-010 (`unknowns.md`) are replaced by labelled independent designs (`decisions.md` D-010..D-017).
+
+## Product limits
+
+* **HEIC/HEIF** is not decoded (exact detection works; similarity and thumbnails do not). The original used Windows
+  Imaging Component. RAW formats are not included.
+* **No folder watcher / live sync.** Changes are picked up by rescanning (cached, fast).
+* **Cold-disk performance is unmeasured**: the OS file cache could not be flushed without elevation, so scan timings are
+  warm-cache. The HDD single-reader default is a design choice (D-013), not a measured win.
+* **Very large result sets**: with 100,000 groups (300,000 files) the review-plan build takes ~115-135 ms on the UI thread
+  (target 100 ms) and the result list uses ~83 MiB; ordinary sizes (<= 10,000 groups) take <= 10 ms. Next action:
+  build the plan on a worker thread.
+* **Similarity** recall is 0.962 on the labelled 10k set at the default strictness (some low-quality re-encodes differ too
+  much); groups are connected components, so chains can merge dissimilar pictures at loose strictness - the group header
+  shows the largest difference inside the group. Colour-only changes (e.g. grayscale conversion) and mirrored copies are not
+  recognised as similar.
+* **Time-of-check/time-of-use**: a file can still change between the final comparison and the OS delete call.
+* **Permissions**: files that Windows refuses to open (locked/denied) are reported and skipped; the app never changes ACLs.
+* **Windows Photos / Lightroom import** reads folder lists from a copy of the database and was verified with synthetic
+  databases only (not with the user's real libraries, to avoid reading private data).
+* **Accessibility**: tested through the UI Automation tree (names, roles, focusability, Space/Enter). Screen-reader
+  speech output and high-contrast themes were not tested. High-DPI scaling was not tested on a scaled display (the test PC
+  runs 100 %).
+* **Trademark**: "DupeLens" is unverified for trademark availability.
+* **Installer**: portable zip only.

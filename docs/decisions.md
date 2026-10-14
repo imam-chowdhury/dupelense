@@ -1,0 +1,40 @@
+# Decisions
+
+D-001 (2026-10-13) Original is read-only. library.db / license.db are never opened in place; license.db is never read at all.
+D-002 No licensing/trial gating in the new product (F-011).
+D-003 Native analysis provider missing -> proceed with own string/crate/SQL extraction; label everything observed-static lead-level; runtime unverified.
+D-004 Language: Rust for engine (user requirement). UI: evaluate Rust + Slint first (user requirement), prototype before committing.
+D-005 "Exact duplicate" = byte-identical. New app verifies with full-content comparison; the original only evidences hash grouping (deliberate improvement).
+D-006 Product name candidates: DupeLens, TwinFinder, EchoSweep. Chosen: **DupeLens** (trademark availability unverified).
+
+D-007 (2026-10-13) UI stack = Rust + Slint 1.18.1 with the `winit-software` renderer.
+  Measured on i7-12700K / 55.8 GiB / Windows 11, release build, prototype `src/proto-slint` (10,000 virtualized rows, on-demand 48x48 thumbnails via 2 bounded workers + 400-entry cache, cancellable CPU task):
+  - software renderer: window visible median 155 ms (143-171, n=5), private 8.8 MiB, working set 26 MiB, idle CPU 0%, UI cancel ack 0.03-0.06 ms, worker stop < 2 ms, exe 11.1 MiB.
+  - femtovg (OpenGL): in-process show 250-345 ms vs 26-42 ms, private 88-141 MiB (misses the <=100 MiB target on some runs).
+  Rejected: Tauri/Electron/WebView (not needed; original's own WebView2 profile is the cost we are avoiding).
+  Open: scroll p95 latency and HiDPI behavior must still be measured in the real app. Slint license is GPL-3.0 / Royalty-free-2.0 / Software-3.0: the royalty-free option requires attribution; terms must be re-read from the shipped LICENSE files before distribution.
+  Raw: evidence/raw/proto-slint-software-measure.txt, tools/measure-proc.ps1.
+D-008 Pipeline state lives in SQLite (rusqlite bundled), not RAM: walk -> `files` rows; later stages stream from SQL (size groups etc.). Keeps memory bounded for large libraries.
+D-009 Hash = BLAKE3 (fast, 256-bit) for partial/full; exact equality additionally byte-verified. Perceptual: 64-bit dHash + aHash over a 9x9/8x8 gray grid, 4 rotations, BK-tree candidate search, then thumbnail-signature verification.
+
+D-010 (2026-10-14) Deliberate deviations from the original (labelled so they are never mistaken for parity):
+  - Exact equality is *proved* by byte comparison; the original evidences hash grouping only (F-003).
+  - Default exclusions also include C:\Windows and $RECYCLE.BIN (original: Program Files, Program Files (x86), System Volume Information - F-007).
+  - Extra selection rule "keep the shortest path" besides the six in F-013; deterministic tie-breaks (shorter path, then alphabetical).
+  - Hard-link / alias paths are counted once in "can be freed"; the original is silent about this.
+  - History keeps 1,000 entries (original: 100, F-008); recycling never silently falls back to permanent delete.
+  - No licensing, trial limits, online verification or update check (F-011, D-002).
+D-011 Perceptual hash = 64-bit dHash (9x8 grid over a 32x32 gray image) x 4 rotations + aHash + 16x16 signature; the original's hash is aHash + colour histogram (F-004). Independent design; thresholds are our own (default 6).
+D-012 Measured optimisations (profile first): (a) composite SQLite indexes - the planner picked a 1-column index and scanned all rows per UPDATE/SELECT; first scan of 10k files 6.2 s -> 0.9 s, cached rescan 1.8 s -> 0.28 s; (b) JPEG scaled DCT decode + `thumbnail_exact` for signatures: similarity scan 8.1 s -> 4.9 s; (c) static CRT so no VC++ redistributable is needed.
+D-013 HDD policy: auto mode uses 1 reader thread on spinning disks (seek-penalty query), 2 on unknown/network volumes, else 4; user-overridable. With a warm OS cache 4 threads on the HDD were 2.5x faster (0.64 s vs 1.62 s); cold-disk behaviour was NOT measured (cannot flush the file cache without elevation), so the gentle default is a design decision, not a measured win.
+D-014 No folder watcher. The evidence shows rescan+reconciliation, not synchronisation (F-012); a watcher would only reduce rescan latency and must still end with reconciliation, so it was left out rather than shipped half-verified.
+D-015 HEIC/HEIF files are included in exact-duplicate detection (byte level) but are not decoded (no similarity/thumbnails); the original used WIC for HEIC (F-009). Implementing WIC needs COM/unsafe code that could not be verified here (no HEIC codec fixture), so it is a visible gap.
+D-016 UI automation of the real app uses Windows UI Automation (Slint exposes an accessibility tree), because synthetic mouse input could not be targeted reliably (WindowFromPoint did not report the app window while it was visibly on top). A safety guard refuses any synthetic input whose target window is not the DupeLens window.
+D-017 Distribution: portable zip (no installer): needs no elevation or system changes. An installer remains optional future work.
+D-018 (2026-10-14) Results view redesigned as a photo grid after user feedback ("preview not professional, sometimes missing"):
+  - Cards (184 px, 4:3 crop) per group, green border + "Keep" / red border + "Remove", tick box, double-click opens; columns follow the window width.
+  - Right panel: 640 px preview + details (file name, status, size, image size, date taken, camera, created, modified, folder, DPI, bit depth, orientation, format, group) and Open / Show in folder / Compare / Keep this one / Mark.
+  - Full-screen side-by-side Compare with "Keep this one" and "Next photo in group".
+  - Root causes of missing previews (code-confirmed): a full 96-entry queue silently dropped requests and the card never asked again; FIFO order served off-screen rows first; only 2 workers each fully decoding multi-MB network JPEGs. Fix: LIFO queue (newest = on screen first), dropped requests may re-ask, 4 workers, explicit "can't show a preview" state, camera-embedded EXIF previews (first ~64 KiB) when their shape matches the photo.
+  - Verified: 3,000-file scan + 6 s fast scroll -> pending 0 / failed 0 / queued 0; event-loop max 13 ms; 19 tests pass (3 new EXIF/preview tests).
+  - Two files on the user's share flagged "damaged" were checked: 4.9 MB of zero bytes each, i.e. genuinely empty; the message now says so in plain words.

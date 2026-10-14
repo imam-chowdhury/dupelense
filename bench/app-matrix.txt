@@ -1,0 +1,46 @@
+﻿App-level benchmark (real dupelens.exe with its window, automation flags, release build). Sampled every 50 ms.
+[App: SSD 10k exact]
+
+Run ScanMs PeakPrivMiB PeakWsMiB LoopIntervals                CancelAckMs CancelStopMs TotalMs
+--- ------ ----------- --------- -------------                ----------- ------------ -------
+  1  901.5        25.8      44.7 10.20 10.71 10.98 11.26 n=87                             2951
+  2  899.3        25.7      44.7 10.30 10.91 11.07 11.10 n=86                             1390
+  3  973.4        25.9      44.7 10.27 10.71 11.07 11.26 n=93                             1404
+
+
+
+scan time median 902 ms (min 899, max 973, n=3); peak private median 25.8 MiB; peak WS median 44.7 MiB
+[App: SSD 10k exact + similar]
+
+Run ScanMs PeakPrivMiB PeakWsMiB LoopIntervals                 CancelAckMs CancelStopMs TotalMs
+--- ------ ----------- --------- -------------                 ----------- ------------ -------
+  1 5071.2        34.3        53 10.28 10.87 11.19 11.37 n=492                             5500
+  2 5018.5        34.1      52.5 10.29 10.75 11.15 11.54 n=487                             5493
+  3 5001.9        34.4      53.3 10.30 10.83 11.11 11.54 n=484                             5486
+
+
+
+scan time median 5,019 ms (min 5,002, max 5,071, n=3); peak private median 34.3 MiB; peak WS median 53 MiB
+[App: SSD 10k exact + similar, cancel requested 1500 ms after start (during image analysis)]
+
+Run ScanMs PeakPrivMiB PeakWsMiB LoopIntervals                 CancelAckMs CancelStopMs TotalMs
+--- ------ ----------- --------- -------------                 ----------- ------------ -------
+  1      0          29      47.8 10.27 10.88 11.04 11.55 n=146 0.046       15.5            1988
+  2      0        28.5      47.3 10.30 10.91 11.19 11.89 n=147 0.057       26.4            2011
+  3      0        28.5      47.4 10.27 10.72 11.05 11.16 n=146 0.041       15.3            1975
+  4      0        28.3      47.2 10.25 10.78 11.06 11.18 n=146 0.052       16.8            2010
+  5      0        28.3      47.2 10.31 10.77 11.09 11.62 n=147 0.060       25.1            1982
+
+
+
+[App: HDD 10k exact (auto io = 1 thread)]
+
+Run ScanMs PeakPrivMiB PeakWsMiB LoopIntervals                 CancelAckMs CancelStopMs TotalMs
+--- ------ ----------- --------- -------------                 ----------- ------------ -------
+  1 4321.6        18.1      37.4 10.31 10.86 11.15 11.45 n=418                             4796
+  2    531        16.9      36.6 10.23 10.64 10.68 10.87 n=51                               969
+  3 1594.8        17.8      37.2 10.24 10.76 11.12 11.15 n=154                             2042
+
+
+
+scan time median 1,595 ms (min 531, max 4,322, n=3); peak private median 17.8 MiB; peak WS median 37.2 MiB

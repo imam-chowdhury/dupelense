@@ -1,0 +1,14 @@
+﻿[
+    {
+        "path":  "C:\\Program Files\\PictureEcho\\pictureecho.exe",
+        "size":  21083400,
+        "sha256":  "520623DC170A77337023F9DC2E5752048FFF6631C52D42D6AAEEB94A63341AF0",
+        "mtime":  "2026-02-26T00:03:00.0000000Z"
+    },
+    {
+        "path":  "C:\\Program Files\\PictureEcho\\uninstall.exe",
+        "size":  107070,
+        "sha256":  "A44A9B02C554557AF4F4373C6A02C7EB41B87D1E99FC965C2881F379C81C06C8",
+        "mtime":  "2026-10-13T14:49:39.9671811Z"
+    }
+]

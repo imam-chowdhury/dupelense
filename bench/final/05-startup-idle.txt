@@ -1,0 +1,40 @@
+﻿Startup and idle of the shipped dupelens.exe (static CRT). Fresh process per run, DUPELENS_DATA isolated. TimeToWindow = Process.Start until a visible titled top-level window exists. Idle = 10 s after start, CPU averaged over 5 s.
+=== empty app (first run creates the data folder) ===
+
+Run TimeToWindowMs PrivateMiB WorkingSetMiB IdleCpuPct ProcCount
+--- -------------- ---------- ------------- ---------- ---------
+  1           1452        8.5          27.5          0         1
+  2            156        8.5          27.5          0         1
+  3            141        8.5          27.5          0         1
+  4            140        8.5          27.6          0         1
+  5            169        8.5          27.5          0         1
+  6            140        8.5          27.5          0         1
+  7            140        8.5          27.5          0         1
+
+
+TimeToWindow median=141 min=140 max=1452 ms
+
+=== app restoring the previous session (10k-file scan with similar pictures: 1,260 exact + 769 similar groups, last-outcome.json 1.48 MiB) ===
+
+Run TimeToWindowMs PrivateMiB WorkingSetMiB IdleCpuPct ProcCount
+--- -------------- ---------- ------------- ---------- ---------
+  1            142       11.4          30.6          0         1
+  2            138       11.7          30.5          0         1
+  3            170       11.2          30.6          0         1
+  4            155       11.3          30.6          0         1
+  5            142       11.6          30.4          0         1
+
+
+TimeToWindow median=142 min=138 max=170 ms
+
+--- trace of the restore runs (ms since process start) ---
+30.0	window_shown_ms	29.8
+125.5	restored_results	1260 exact groups, 769 similar groups (timestamp = ms since start)
+32.5	window_shown_ms	32.4
+133.6	restored_results	1260 exact groups, 769 similar groups (timestamp = ms since start)
+33.8	window_shown_ms	33.6
+134.7	restored_results	1260 exact groups, 769 similar groups (timestamp = ms since start)
+37.0	window_shown_ms	36.9
+140.2	restored_results	1260 exact groups, 769 similar groups (timestamp = ms since start)
+31.7	window_shown_ms	31.5
+127.5	restored_results	1260 exact groups, 769 similar groups (timestamp = ms since start)

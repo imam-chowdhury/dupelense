@@ -1,0 +1,9 @@
+**/target/
+/analysis-cache/
+/bench/data/
+/bench/appdata*/
+*.db
+*.db-wal
+*.db-shm
+.env
+.env.*

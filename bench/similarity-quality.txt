@@ -1,0 +1,11 @@
+﻿Similarity quality on the labelled 10k dataset (1000 re-encoded variants of 2000 base pictures; exact copies = 2000). Truth from bench-manifest.tsv only.
+threshold=2 rotation_invariant=true files=10000 similar_groups=718 truth_pairs=1263 found_pairs=1138 true_positive=1138
+precision=1.0000 recall=0.9010
+threshold=4 rotation_invariant=true files=10000 similar_groups=759 truth_pairs=1263 found_pairs=1201 true_positive=1201
+precision=1.0000 recall=0.9509
+threshold=6 rotation_invariant=true files=10000 similar_groups=769 truth_pairs=1263 found_pairs=1218 true_positive=1215
+precision=0.9975 recall=0.9620
+threshold=8 rotation_invariant=true files=10000 similar_groups=775 truth_pairs=1263 found_pairs=1230 true_positive=1217
+precision=0.9894 recall=0.9636
+threshold=10 rotation_invariant=true files=10000 similar_groups=782 truth_pairs=1263 found_pairs=1518 true_positive=1220
+precision=0.8037 recall=0.9660

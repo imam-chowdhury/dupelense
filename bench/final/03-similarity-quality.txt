@@ -1,0 +1,9 @@
+﻿
+threshold=4 rotation_invariant=true files=10000 similar_groups=759 truth_pairs=1263 found_pairs=1201 true_positive=1201
+precision=1.0000 recall=0.9509
+threshold=6 rotation_invariant=true files=10000 similar_groups=769 truth_pairs=1263 found_pairs=1218 true_positive=1215
+precision=0.9975 recall=0.9620
+threshold=8 rotation_invariant=true files=10000 similar_groups=775 truth_pairs=1263 found_pairs=1230 true_positive=1217
+precision=0.9894 recall=0.9636
+(no rotation invariance) threshold=6 rotation_invariant=false files=10000 similar_groups=769 truth_pairs=1263 found_pairs=1215 true_positive=1215
+(no rotation invariance) precision=1.0000 recall=0.9620

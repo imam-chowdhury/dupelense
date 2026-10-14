@@ -1,0 +1,39 @@
+import { ListView, Button, ProgressIndicator } from "std-widgets.slint";
+
+export struct Row { name: string, size: string, thumb: image, loaded: bool }
+
+export component MainWindow inherits Window {
+    title: "Slint prototype";
+    preferred-width: 900px;
+    preferred-height: 600px;
+    in property <[Row]> rows;
+    in property <string> status;
+    in property <float> progress;
+    callback need-thumb(int);
+    callback start();
+    callback cancel();
+
+    VerticalLayout {
+        padding: 8px;
+        spacing: 8px;
+        HorizontalLayout {
+            spacing: 8px;
+            Button { text: "Start work"; clicked => { root.start(); } }
+            Button { text: "Cancel"; clicked => { root.cancel(); } }
+            Text { text: root.status; vertical-alignment: center; }
+        }
+        ProgressIndicator { progress: root.progress; }
+        ListView {
+            for row[i] in root.rows : Rectangle {
+                height: 56px;
+                init => { if (!row.loaded) { root.need-thumb(i); } }
+                HorizontalLayout {
+                    spacing: 8px;
+                    Image { source: row.thumb; width: 48px; height: 48px; }
+                    Text { text: row.name; vertical-alignment: center; horizontal-stretch: 1; }
+                    Text { text: row.size; vertical-alignment: center; }
+                }
+            }
+        }
+    }
+}

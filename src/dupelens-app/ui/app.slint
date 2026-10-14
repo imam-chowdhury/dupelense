@@ -1,0 +1,1056 @@
+import { Button, CheckBox, ComboBox, ListView, ProgressIndicator, Slider, LineEdit, ScrollView, Palette, TextEdit, AboutSlint } from "std-widgets.slint";
+
+export struct Photo {
+    title: string,
+    meta: string,
+    folder: string,
+    thumb: image,
+    state: int,
+    selected: bool,
+    keep: bool,
+    current: bool,
+}
+
+export struct GridRow {
+    first: bool,
+    title: string,
+    sub: string,
+    badge: string,
+    warn: bool,
+    cards: [Photo],
+}
+
+export struct SimpleRow { a: string, b: string, c: string }
+
+component NavItem inherits Rectangle {
+    in property <string> label;
+    in property <string> count;
+    in property <bool> active;
+    callback clicked();
+    height: 40px;
+    border-radius: 6px;
+    border-width: nav-fs.has-focus ? 2px : 0px;
+    border-color: Palette.foreground;
+    background: active ? Palette.accent-background : (ta.has-hover ? Palette.control-background : transparent);
+    accessible-role: button;
+    accessible-label: root.label + (root.count != "" ? ", " + root.count : "");
+    accessible-action-default => { root.clicked(); }
+    nav-fs := FocusScope {
+        key-pressed(e) => {
+            if (e.text == " " || e.text == "\n") {
+                root.clicked();
+                return accept;
+            }
+            return reject;
+        }
+    }
+    ta := TouchArea { clicked => { nav-fs.focus(); root.clicked(); } }
+    HorizontalLayout {
+        padding-left: 12px;
+        padding-right: 12px;
+        spacing: 8px;
+        Text { text: root.label; color: root.active ? Palette.accent-foreground : Palette.foreground; vertical-alignment: center; font-weight: root.active ? 600 : 400; horizontal-stretch: 1; }
+        Text { text: root.count; color: root.active ? Palette.accent-foreground : Palette.foreground; vertical-alignment: center; opacity: 0.8; }
+    }
+}
+
+component Tick inherits Rectangle {
+    in property <bool> checked;
+    in property <string> label;
+    callback toggled(bool);
+    width: 22px;
+    height: 22px;
+    border-radius: 4px;
+    border-width: 2px;
+    border-color: root.checked ? Palette.accent-background : Palette.border;
+    background: root.checked ? Palette.accent-background : transparent;
+    accessible-role: checkbox;
+    accessible-checked: root.checked;
+    accessible-label: root.label;
+    accessible-action-default => { root.toggled(!root.checked); }
+    tick-fs := FocusScope {
+        key-pressed(e) => {
+            if (e.text == " ") {
+                root.toggled(!root.checked);
+                return accept;
+            }
+            return reject;
+        }
+    }
+    Rectangle {
+        border-radius: 6px;
+        border-width: tick-fs.has-focus ? 2px : 0px;
+        border-color: Palette.foreground;
+        x: -3px;
+        y: -3px;
+        width: parent.width + 6px;
+        height: parent.height + 6px;
+    }
+    Path {
+        width: 100%;
+        height: 100%;
+        viewbox-width: 22;
+        viewbox-height: 22;
+        commands: "M 5 11 L 9.5 15.5 L 17 7";
+        stroke: Palette.accent-foreground;
+        stroke-width: 2.4px;
+        visible: root.checked;
+    }
+    TouchArea { clicked => { tick-fs.focus(); root.toggled(!root.checked); } }
+}
+
+component Card inherits Rectangle {
+    background: Palette.control-background;
+    border-radius: 8px;
+    border-width: 1px;
+    border-color: Palette.border;
+}
+
+component Heading inherits Text {
+    font-size: 20px;
+    font-weight: 700;
+    color: Palette.foreground;
+}
+
+component Hint inherits Text {
+    vertical-alignment: top;
+    font-size: 12px;
+    color: Palette.foreground;
+    opacity: 0.7;
+    wrap: word-wrap;
+}
+
+component Pill inherits Rectangle {
+    in property <string> text;
+    in property <color> fg;
+    in property <color> bg;
+    height: 22px;
+    width: pill-text.preferred-width + 20px;
+    border-radius: 11px;
+    background: root.bg;
+    pill-text := Text { x: 10px; text: root.text; color: root.fg; font-size: 11px; font-weight: 700; vertical-alignment: center; height: parent.height; }
+}
+
+component PhotoCard inherits Rectangle {
+    in property <Photo> card;
+    callback clicked();
+    callback toggled(bool);
+    callback opened();
+    callback appeared();
+    width: 184px;
+    height: 222px;
+    border-radius: 10px;
+    background: Palette.control-background;
+    border-width: (card.selected || card.keep) ? 3px : (card.current ? 2px : 1px);
+    border-color: card.selected ? #dc2626 : (card.keep ? #16a34a : (card.current ? Palette.accent-background : Palette.border));
+    drop-shadow-blur: card.current ? 10px : 0px;
+    drop-shadow-color: #00000033;
+    init => { root.appeared(); }
+
+    fs := FocusScope {
+        key-pressed(e) => {
+            if (e.text == " ") {
+                root.toggled(!card.selected);
+                return accept;
+            }
+            if (e.text == "\n") {
+                root.clicked();
+                return accept;
+            }
+            return reject;
+        }
+        accessible-role: list-item;
+        accessible-action-default => { root.clicked(); }
+        accessible-label: card.title + ", " + card.meta + ", " + card.folder + ", " + (card.selected ? "marked for removal" : (card.keep ? "kept" : "not marked"));
+    }
+    ta := TouchArea {
+        clicked => { fs.focus(); root.clicked(); }
+        double-clicked => { root.opened(); }
+    }
+    Rectangle {
+        x: 6px;
+        y: 6px;
+        width: parent.width - 12px;
+        height: 138px;
+        border-radius: 6px;
+        clip: true;
+        background: #e5e7eb;
+        Image { source: card.thumb; width: 100%; height: 100%; image-fit: cover; }
+        if card.state == 0: Text { text: "Loading preview…"; color: #6b7280; font-size: 12px; horizontal-alignment: center; vertical-alignment: center; }
+        if card.state == 2: Text { text: "Can't show a preview\nclick for details"; color: #6b7280; font-size: 12px; horizontal-alignment: center; vertical-alignment: center; }
+    }
+    Rectangle {
+        x: 12px;
+        y: 12px;
+        width: 26px;
+        height: 26px;
+        border-radius: 6px;
+        background: #ffffffe6;
+        Tick {
+            x: 2px;
+            y: 2px;
+            checked: card.selected;
+            label: "Mark " + card.title + " for removal";
+            toggled(v) => { root.toggled(v); }
+        }
+    }
+    if card.keep: Pill { x: parent.width - self.width - 12px; y: 13px; text: "Keep"; fg: #ffffff; bg: #16a34a; }
+    if card.selected: Pill { x: parent.width - self.width - 12px; y: 13px; text: "Remove"; fg: #ffffff; bg: #dc2626; }
+    VerticalLayout {
+        x: 10px;
+        y: 148px;
+        width: parent.width - 20px;
+        height: 66px;
+        spacing: 2px;
+        Text { text: card.title; font-weight: 700; font-size: 13px; color: Palette.foreground; overflow: elide; }
+        Text { text: card.meta; font-size: 11px; color: Palette.foreground; opacity: 0.75; overflow: elide; }
+        Text { text: card.folder; font-size: 11px; color: Palette.foreground; opacity: 0.55; overflow: elide; }
+    }
+}
+
+component GroupRowView inherits Rectangle {
+    in property <GridRow> grp;
+    callback card-clicked(int);
+    callback card-toggled(int, bool);
+    callback card-opened(int);
+    callback need-thumb(int);
+    height: 280px;
+    VerticalLayout {
+        padding-left: 6px;
+        padding-right: 6px;
+        padding-top: 6px;
+        spacing: 10px;
+        HorizontalLayout {
+            height: 30px;
+            spacing: 10px;
+            Text { text: grp.title; font-size: 15px; font-weight: 700; color: Palette.foreground; vertical-alignment: center; opacity: grp.first ? 1.0 : 0.6; }
+            Text { text: grp.first ? grp.sub : ""; font-size: 12px; color: Palette.foreground; opacity: 0.7; vertical-alignment: center; horizontal-stretch: 1; overflow: elide; }
+            if grp.first: Pill { y: 4px; text: grp.badge; fg: grp.warn ? #92400e : #166534; bg: grp.warn ? #fef3c7 : #dcfce7; }
+        }
+        HorizontalLayout {
+            spacing: 12px;
+            alignment: start;
+            for c[i] in grp.cards: PhotoCard {
+                card: c;
+                clicked => { root.card-clicked(i); }
+                toggled(v) => { root.card-toggled(i, v); }
+                opened => { root.card-opened(i); }
+                appeared => { root.need-thumb(i); }
+            }
+        }
+    }
+}
+
+component ResultsPage inherits Rectangle {
+    in property <[GridRow]> model;
+    in property <string> title;
+    in property <string> explainer;
+    in property <string> summary;
+    in property <string> banner;
+    in property <string> empty-text;
+    in property <string> selection-text;
+    in property <bool> has-selection;
+    in property <bool> can-act;
+    in property <[string]> rules;
+    in-out property <int> rule-index;
+    in property <bool> has-current;
+    in property <bool> current-selected;
+    in property <image> preview;
+    in property <bool> preview-loading;
+    in property <string> preview-title;
+    in property <[SimpleRow]> details;
+    in-out property <length> scroll-y <=> list.content-y;
+    out property <int> cols: max(1, floor((list.visible-width - 12px) / 196px));
+    callback cols-changed(int);
+    callback card-clicked(int, int);
+    callback card-toggled(int, int, bool);
+    callback card-opened(int, int);
+    callback need-thumb(int, int);
+    callback apply-rule();
+    callback clear-selection();
+    callback review();
+    callback reveal();
+    callback open-file();
+    callback compare();
+    callback keep-current();
+    callback toggle-current();
+    changed cols => { root.cols-changed(self.cols); }
+    init => { root.cols-changed(self.cols); }
+
+    HorizontalLayout {
+        spacing: 14px;
+        VerticalLayout {
+            spacing: 8px;
+            horizontal-stretch: 1;
+            Heading { text: root.title; }
+            Hint { text: root.explainer; }
+            if root.banner != "": Rectangle {
+                background: #fef3c7;
+                border-radius: 6px;
+                height: 32px;
+                Text { x: 12px; text: root.banner; color: #78350f; vertical-alignment: center; width: parent.width - 24px; overflow: elide; }
+            }
+            Rectangle {
+                height: 48px;
+                border-radius: 8px;
+                background: #fff7ed;
+                border-width: 1px;
+                border-color: #fed7aa;
+                HorizontalLayout {
+                    padding-left: 14px;
+                    padding-right: 8px;
+                    spacing: 14px;
+                    Text { text: root.summary; color: #9a3412; font-weight: 700; vertical-alignment: center; overflow: elide; }
+                    Text { text: root.selection-text; color: Palette.foreground; opacity: 0.8; font-size: 12px; vertical-alignment: center; horizontal-stretch: 1; overflow: elide; }
+                    Button { text: "Remove marked…"; primary: true; enabled: root.has-selection; clicked => { root.review(); } y: 7px; height: 34px; }
+                }
+            }
+            HorizontalLayout {
+                spacing: 8px;
+                height: 34px;
+                ComboBox { model: root.rules; current-index <=> root.rule-index; min-width: 230px; accessible-label: "Which copy to keep"; }
+                Button { text: "Mark extra copies"; clicked => { root.apply-rule(); } enabled: root.can-act; }
+                Button { text: "Unmark all"; clicked => { root.clear-selection(); } enabled: root.has-selection; }
+                Rectangle { horizontal-stretch: 1; }
+                Text { text: "Click a photo to preview · double-click to open"; font-size: 11px; color: Palette.foreground; opacity: 0.6; vertical-alignment: center; }
+            }
+            if root.model.length == 0: Rectangle {
+                vertical-stretch: 1;
+                Text { text: root.empty-text; color: Palette.foreground; opacity: 0.7; horizontal-alignment: center; vertical-alignment: center; wrap: word-wrap; width: parent.width - 40px; }
+            }
+            list := ListView {
+                visible: root.model.length > 0;
+                vertical-stretch: 1;
+                for r[ri] in root.model: GroupRowView {
+                    grp: r;
+                    card-clicked(ci) => { root.card-clicked(ri, ci); }
+                    card-toggled(ci, v) => { root.card-toggled(ri, ci, v); }
+                    card-opened(ci) => { root.card-opened(ri, ci); }
+                    need-thumb(ci) => { root.need-thumb(ri, ci); }
+                }
+            }
+        }
+        Card {
+            width: 300px;
+            VerticalLayout {
+                padding: 12px;
+                spacing: 10px;
+                Text { text: "Preview"; font-weight: 700; font-size: 15px; color: Palette.foreground; }
+                Rectangle {
+                    height: 210px;
+                    background: #1f2937;
+                    border-radius: 8px;
+                    clip: true;
+                    Image { source: root.preview; width: 100%; height: 100%; image-fit: contain; }
+                    if !root.has-current: Text { text: "Select a photo to preview it"; color: #d1d5db; horizontal-alignment: center; vertical-alignment: center; }
+                    if root.has-current && root.preview-loading: Text { text: "Loading…"; color: #d1d5db; horizontal-alignment: center; vertical-alignment: center; }
+                }
+                Text { text: root.preview-title; font-weight: 700; color: Palette.foreground; overflow: elide; }
+                HorizontalLayout {
+                    spacing: 6px;
+                    Button { text: "Open"; enabled: root.has-current; clicked => { root.open-file(); } }
+                    Button { text: "Show in folder"; enabled: root.has-current; clicked => { root.reveal(); } }
+                    Button { text: "Compare"; enabled: root.has-current; clicked => { root.compare(); } }
+                }
+                HorizontalLayout {
+                    spacing: 6px;
+                    Button { text: "Keep this one"; enabled: root.has-current; clicked => { root.keep-current(); } }
+                    Button { text: root.current-selected ? "Unmark" : "Mark for removal"; enabled: root.has-current; clicked => { root.toggle-current(); } }
+                }
+                Text { text: "Details"; font-weight: 700; color: Palette.foreground; }
+                ScrollView {
+                    vertical-stretch: 1;
+                    VerticalLayout {
+                        alignment: start;
+                        for d in root.details: Rectangle {
+                            height: 26px;
+                            border-width: 0px;
+                            HorizontalLayout {
+                                spacing: 8px;
+                                padding-right: 14px;
+                                Text { text: d.a; width: 96px; font-size: 12px; color: Palette.foreground; opacity: 0.65; vertical-alignment: center; }
+                                Text { text: d.b; font-size: 12px; color: Palette.foreground; vertical-alignment: center; horizontal-alignment: right; horizontal-stretch: 1; overflow: elide; }
+                            }
+                            Rectangle { y: parent.height - 1px; height: 1px; background: Palette.border; }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+component ComparePane inherits Rectangle {
+    in property <image> img;
+    in property <string> heading;
+    in property <string> info;
+    in property <string> status;
+    in property <bool> marked;
+    callback keep();
+    callback open();
+    background: #111827;
+    border-radius: 10px;
+    border-width: 3px;
+    border-color: root.marked ? #dc2626 : #16a34a;
+    VerticalLayout {
+        padding: 12px;
+        spacing: 8px;
+        Rectangle {
+            vertical-stretch: 1;
+            clip: true;
+            Image { source: root.img; width: 100%; height: 100%; image-fit: contain; }
+        }
+        HorizontalLayout {
+            spacing: 8px;
+            Text { text: root.heading; color: #f9fafb; font-weight: 700; font-size: 14px; horizontal-stretch: 1; overflow: elide; vertical-alignment: center; }
+            Pill { text: root.status; fg: #ffffff; bg: root.marked ? #dc2626 : #16a34a; }
+        }
+        Text { text: root.info; color: #d1d5db; font-size: 12px; wrap: word-wrap; }
+        HorizontalLayout {
+            spacing: 8px;
+            alignment: start;
+            Button { text: "Keep this one"; clicked => { root.keep(); } }
+            Button { text: "Open"; clicked => { root.open(); } }
+        }
+    }
+}
+
+export component AppWindow inherits Window {
+    title: "DupeLens";
+    icon: @image-url("../assets/logo.png");
+    min-width: 960px;
+    min-height: 620px;
+    preferred-width: 1180px;
+    preferred-height: 760px;
+    background: Palette.background;
+
+    // navigation
+    in-out property <int> page: 0;
+    in property <string> exact-count-text;
+    in property <string> similar-count-text;
+    in property <string> status-text;
+
+    // scan
+    in property <[string]> folders;
+    in property <bool> busy;
+    in property <bool> stopping;
+    in property <string> phase-text;
+    in property <string> progress-text;
+    in property <string> current-file;
+    in property <float> progress: -1;
+    in-out property <bool> similar-on: false;
+    in-out property <int> strictness: 6;
+    in-out property <bool> full-verify: false;
+    in property <string> last-scan-text;
+    in property <string> scan-summary;
+    in property <int> issue-count;
+    in property <[SimpleRow]> issue-rows;
+    in-out property <bool> issues-visible: false;
+
+    // results
+    in property <[GridRow]> exact-model;
+    in property <[GridRow]> similar-model;
+    in property <string> exact-summary;
+    in property <string> similar-summary;
+    in property <string> exact-banner;
+    in property <string> similar-banner;
+    in property <string> selection-text;
+    in property <bool> has-selection;
+    in property <bool> can-act;
+    in property <[string]> rules;
+    in-out property <int> rule-index: 0;
+    in-out property <length> exact-scroll-y;
+    in property <bool> has-current;
+    in property <bool> current-selected;
+    in property <image> preview;
+    in property <bool> preview-loading;
+    in property <string> preview-title;
+    in property <[SimpleRow]> details;
+    in-out property <bool> compare-visible: false;
+    in property <string> compare-title;
+    in property <image> cmp-left;
+    in property <image> cmp-right;
+    in property <string> cmp-left-title;
+    in property <string> cmp-right-title;
+    in property <string> cmp-left-info;
+    in property <string> cmp-right-info;
+    in property <bool> cmp-left-marked;
+    in property <bool> cmp-right-marked;
+    in property <bool> cmp-can-next;
+
+    // action review / report
+    in-out property <bool> plan-visible: false;
+    in property <[SimpleRow]> plan-rows;
+    in property <string> plan-summary;
+    in property <string> plan-warning;
+    in-out property <int> action-index: 0;
+    in-out property <string> move-dest;
+    in-out property <bool> perm-confirmed: false;
+    in property <bool> executing;
+    in property <float> exec-progress: -1;
+    in property <string> exec-text;
+    in property <bool> report-visible: false;
+    in property <string> report-summary;
+    in property <[SimpleRow]> report-rows;
+
+    // history & settings
+    in-out property <bool> empty-visible: false;
+    in property <[SimpleRow]> empty-rows;
+    in property <string> empty-summary;
+    in property <[SimpleRow]> history-rows;
+    in property <[string]> excluded;
+    in-out property <string> extensions-text;
+    in-out property <bool> follow-links: false;
+    in-out property <bool> verify-bytes: true;
+    in-out property <int> io-mode: 0;
+    in property <string> data-folder-text;
+    in property <string> app-version;
+
+    callback import-photos();
+    callback import-lightroom();
+    callback find-empty();
+    callback confirm-empty();
+    callback add-folder();
+    callback remove-folder(int);
+    callback start-scan();
+    callback cancel-scan();
+    callback starter-task(int);
+    callback show-issues();
+    callback card-clicked(bool, int, int);
+    callback card-toggled(bool, int, int, bool);
+    callback card-opened(bool, int, int);
+    callback need-thumb(bool, int, int);
+    callback cols-changed(bool, int);
+    callback keep-current();
+    callback toggle-current();
+    callback compare-open();
+    callback compare-next();
+    callback compare-keep(int);
+    callback compare-open-file(int);
+    callback apply-rule();
+    callback clear-selection();
+    callback review();
+    callback confirm-plan();
+    callback cancel-plan();
+    callback cancel-exec();
+    callback browse-dest();
+    callback close-report();
+    callback reveal();
+    callback open-file();
+    callback delete-history(int);
+    callback clear-history();
+    callback add-exclusion();
+    callback remove-exclusion(int);
+    callback settings-changed();
+    callback reset-demo();
+    callback open-data-folder();
+    callback open-notices();
+    callback page-changed(int);
+
+    HorizontalLayout {
+        Rectangle {
+            width: 220px;
+            background: Palette.control-background;
+            VerticalLayout {
+                padding: 14px;
+                spacing: 4px;
+                HorizontalLayout {
+                    spacing: 10px;
+                    height: 48px;
+                    Image { source: @image-url("../assets/logo.png"); width: 36px; height: 36px; y: 6px; accessible-role: none; }
+                    Text { text: "DupeLens"; font-size: 20px; font-weight: 700; vertical-alignment: center; color: Palette.foreground; }
+                }
+                NavItem { label: "Scan"; active: root.page == 0; clicked => { root.page = 0; root.page-changed(0); } }
+                NavItem { label: "Exact duplicates"; count: root.exact-count-text; active: root.page == 1; clicked => { root.page = 1; root.page-changed(1); } }
+                NavItem { label: "Similar pictures"; count: root.similar-count-text; active: root.page == 2; clicked => { root.page = 2; root.page-changed(2); } }
+                NavItem { label: "History"; active: root.page == 3; clicked => { root.page = 3; root.page-changed(3); } }
+                NavItem { label: "Settings"; active: root.page == 4; clicked => { root.page = 4; root.page-changed(4); } }
+                NavItem { label: "About"; active: root.page == 5; clicked => { root.page = 5; root.page-changed(5); } }
+                Rectangle { vertical-stretch: 1; }
+                Hint { text: root.status-text; }
+            }
+        }
+
+        Rectangle {
+            horizontal-stretch: 1;
+            VerticalLayout {
+                padding: 20px;
+                spacing: 12px;
+
+                if root.page == 0: ScrollView {
+                    VerticalLayout {
+                        spacing: 14px;
+                        padding-right: 12px;
+                        Heading { text: "Find duplicate pictures"; }
+                        Hint { text: "Choose folders, then scan. Nothing is changed or removed until you review a list of exact actions and confirm."; }
+                        Card {
+                            VerticalLayout {
+                                padding: 14px;
+                                spacing: 8px;
+                                HorizontalLayout {
+                                    spacing: 8px;
+                                    height: 36px;
+                                    Text { text: "Folders to scan"; font-weight: 700; color: Palette.foreground; vertical-alignment: center; horizontal-stretch: 1; }
+                                    Button { text: "Add folder…"; clicked => { root.add-folder(); } enabled: !root.busy; }
+                                }
+                                if root.folders.length == 0: Hint { text: "No folders yet. Add the folders that hold your pictures. Folders inside another chosen folder are scanned only once."; }
+                                for f[i] in root.folders: HorizontalLayout {
+                                    spacing: 8px;
+                                    height: 32px;
+                                    Text { text: f; vertical-alignment: center; color: Palette.foreground; overflow: elide; horizontal-stretch: 1; }
+                                    Button { text: "Remove"; enabled: !root.busy; clicked => { root.remove-folder(i); } accessible-label: "Remove folder " + f; }
+                                }
+                            }
+                        }
+                        Card {
+                            VerticalLayout {
+                                padding: 14px;
+                                spacing: 8px;
+                                Text { text: "Starter tasks"; font-weight: 700; color: Palette.foreground; }
+                                Hint { text: "Try these on the demo pictures that come with DupeLens. They never touch your own folders."; }
+                                HorizontalLayout {
+                                    spacing: 8px;
+                                    alignment: start;
+                                    Button { text: "1. Find exact duplicates"; enabled: !root.busy; clicked => { root.starter-task(0); } }
+                                    Button { text: "2. Review similar pictures"; enabled: !root.busy; clicked => { root.starter-task(1); } }
+                                }
+                                HorizontalLayout {
+                                    spacing: 8px;
+                                    alignment: start;
+                                    Button { text: "3. Rescan after folder changes"; enabled: !root.busy; clicked => { root.starter-task(2); } }
+                                    Button { text: "4. Rehearse a safe clean-up"; enabled: !root.busy; clicked => { root.starter-task(3); } }
+                                }
+                            }
+                        }
+                        Card {
+                            VerticalLayout {
+                                padding: 14px;
+                                spacing: 8px;
+                                Text { text: "What to look for"; font-weight: 700; color: Palette.foreground; }
+                                Text { text: "Exact duplicates are always checked: files whose contents are identical byte for byte."; color: Palette.foreground; wrap: word-wrap; }
+                                CheckBox { text: "Also find similar pictures (resized, re-saved or rotated copies)"; checked <=> root.similar-on; enabled: !root.busy; toggled => { root.settings-changed(); } }
+                                if root.similar-on: HorizontalLayout {
+                                    spacing: 12px;
+                                    Text { text: "Strictness"; vertical-alignment: center; color: Palette.foreground; }
+                                    Slider { minimum: 1; maximum: 12; value: root.strictness; changed(v) => { root.strictness = Math.round(v); root.settings-changed(); } enabled: !root.busy; horizontal-stretch: 1; accessible-label: "Similarity tolerance"; }
+                                    Text { text: root.strictness <= 3 ? "Very close only" : (root.strictness <= 7 ? "Balanced" : "Loose, review carefully"); vertical-alignment: center; color: Palette.foreground; min-width: 150px; }
+                                }
+                                CheckBox { text: "Re-read every file instead of trusting earlier results"; checked <=> root.full-verify; enabled: !root.busy; toggled => { root.settings-changed(); } }
+                                Hint { text: "Normally, files that have not changed since the last scan are not read again. Turn this on for a full check."; }
+                            }
+                        }
+                        HorizontalLayout {
+                            spacing: 12px;
+                            alignment: start;
+                            height: 40px;
+                            if !root.busy: Button { text: "Start scan"; primary: true; enabled: root.folders.length > 0; clicked => { root.start-scan(); } }
+                            if root.busy: Button { text: root.stopping ? "Stopping…" : "Cancel scan"; enabled: !root.stopping; clicked => { root.cancel-scan(); } }
+                            Text { text: root.last-scan-text; vertical-alignment: center; color: Palette.foreground; opacity: 0.75; }
+                        }
+                        if root.busy || root.scan-summary != "": Card {
+                            VerticalLayout {
+                                padding: 14px;
+                                spacing: 6px;
+                                Text { text: root.busy ? root.phase-text : "Last scan"; font-weight: 700; color: Palette.foreground; }
+                                if root.busy: ProgressIndicator { progress: root.progress; indeterminate: root.progress < 0; }
+                                Text { text: root.busy ? root.progress-text : root.scan-summary; color: Palette.foreground; wrap: word-wrap; }
+                                if root.busy: Text { text: root.current-file; color: Palette.foreground; opacity: 0.65; font-size: 12px; overflow: elide; }
+                                if root.issue-count > 0 && !root.busy: Button { text: root.issue-count + " files had problems — show details"; clicked => { root.show-issues(); } }
+                            }
+                        }
+                        Card {
+                            VerticalLayout {
+                                padding: 14px;
+                                spacing: 8px;
+                                Text { text: "Other ways to choose folders"; font-weight: 700; color: Palette.foreground; }
+                                Hint { text: "DupeLens only reads the folder lists from these programs; it never changes them."; }
+                                HorizontalLayout {
+                                    spacing: 8px;
+                                    alignment: start;
+                                    Button { text: "Use my Windows Photos folders"; enabled: !root.busy; clicked => { root.import-photos(); } }
+                                    Button { text: "Use a Lightroom catalog…"; enabled: !root.busy; clicked => { root.import-lightroom(); } }
+                                }
+                            }
+                        }
+                        Card {
+                            VerticalLayout {
+                                padding: 14px;
+                                spacing: 8px;
+                                Text { text: "Tidy up"; font-weight: 700; color: Palette.foreground; }
+                                Hint { text: "Folders that contain no pictures or other files (only empty folders inside) can be moved to the Recycle Bin."; }
+                                HorizontalLayout {
+                                    alignment: start;
+                                    Button { text: "Find empty folders"; enabled: !root.busy && root.folders.length > 0; clicked => { root.find-empty(); } }
+                                }
+                            }
+                        }
+                    }
+                }
+
+                if root.page == 1: ResultsPage {
+                    title: "Exact duplicates";
+                    explainer: "These photos are identical byte for byte. Keep one copy of each; the green one stays, the red ones go.";
+                    summary: root.exact-summary;
+                    banner: root.exact-banner;
+                    empty-text: root.busy ? "Scanning…" : "No exact duplicates to show. Run a scan from the Scan page.";
+                    model: root.exact-model;
+                    scroll-y <=> root.exact-scroll-y;
+                    selection-text: root.selection-text;
+                    has-selection: root.has-selection;
+                    can-act: root.can-act;
+                    rules: root.rules;
+                    rule-index <=> root.rule-index;
+                    has-current: root.has-current;
+                    current-selected: root.current-selected;
+                    preview: root.preview;
+                    preview-loading: root.preview-loading;
+                    preview-title: root.preview-title;
+                    details: root.details;
+                    cols-changed(n) => { root.cols-changed(false, n); }
+                    card-clicked(r, c) => { root.card-clicked(false, r, c); }
+                    card-toggled(r, c, v) => { root.card-toggled(false, r, c, v); }
+                    card-opened(r, c) => { root.card-opened(false, r, c); }
+                    need-thumb(r, c) => { root.need-thumb(false, r, c); }
+                    apply-rule => { root.apply-rule(); }
+                    clear-selection => { root.clear-selection(); }
+                    review => { root.review(); }
+                    reveal => { root.reveal(); }
+                    open-file => { root.open-file(); }
+                    compare => { root.compare-open(); }
+                    keep-current => { root.keep-current(); }
+                    toggle-current => { root.toggle-current(); }
+                }
+
+                if root.page == 2: ResultsPage {
+                    title: "Similar pictures";
+                    explainer: "These are NOT identical files. They look alike (resized, re-saved or rotated). Compare them before removing anything.";
+                    summary: root.similar-summary;
+                    banner: root.similar-banner;
+                    empty-text: root.busy ? "Scanning…" : "No similar pictures to show. Turn on “Also find similar pictures” on the Scan page and scan again.";
+                    model: root.similar-model;
+                    selection-text: root.selection-text;
+                    has-selection: root.has-selection;
+                    can-act: root.can-act;
+                    rules: root.rules;
+                    rule-index <=> root.rule-index;
+                    has-current: root.has-current;
+                    current-selected: root.current-selected;
+                    preview: root.preview;
+                    preview-loading: root.preview-loading;
+                    preview-title: root.preview-title;
+                    details: root.details;
+                    cols-changed(n) => { root.cols-changed(true, n); }
+                    card-clicked(r, c) => { root.card-clicked(true, r, c); }
+                    card-toggled(r, c, v) => { root.card-toggled(true, r, c, v); }
+                    card-opened(r, c) => { root.card-opened(true, r, c); }
+                    need-thumb(r, c) => { root.need-thumb(true, r, c); }
+                    apply-rule => { root.apply-rule(); }
+                    clear-selection => { root.clear-selection(); }
+                    review => { root.review(); }
+                    reveal => { root.reveal(); }
+                    open-file => { root.open-file(); }
+                    compare => { root.compare-open(); }
+                    keep-current => { root.keep-current(); }
+                    toggle-current => { root.toggle-current(); }
+                }
+
+                if root.page == 3: VerticalLayout {
+                    spacing: 8px;
+                    HorizontalLayout {
+                        spacing: 8px;
+                        Heading { text: "History"; horizontal-stretch: 1; }
+                        Button { text: "Clear history"; enabled: root.history-rows.length > 0; clicked => { root.clear-history(); } }
+                    }
+                    Hint { text: "Every remove or move you confirmed, with what worked and what did not."; }
+                    if root.history-rows.length == 0: Rectangle { vertical-stretch: 1; Text { text: "Nothing here yet."; horizontal-alignment: center; vertical-alignment: center; color: Palette.foreground; opacity: 0.7; } }
+                    if root.history-rows.length > 0: ListView {
+                        vertical-stretch: 1;
+                        for h[i] in root.history-rows: Rectangle {
+                            height: 64px;
+                            HorizontalLayout {
+                                spacing: 12px;
+                                padding-right: 8px;
+                                VerticalLayout {
+                                    alignment: center;
+                                    horizontal-stretch: 1;
+                                    Text { text: h.a; font-weight: 600; color: Palette.foreground; overflow: elide; }
+                                    Text { text: h.b; font-size: 12px; color: Palette.foreground; opacity: 0.8; overflow: elide; }
+                                    Text { text: h.c; font-size: 12px; color: Palette.foreground; opacity: 0.6; overflow: elide; }
+                                }
+                                Button { text: "Delete entry"; height: 32px; y: (parent.height - self.height) / 2; clicked => { root.delete-history(i); } accessible-label: "Delete history entry " + h.a; }
+                            }
+                        }
+                    }
+                }
+
+                if root.page == 5: ScrollView {
+                    VerticalLayout {
+                        spacing: 14px;
+                        padding-right: 12px;
+                        Heading { text: "About DupeLens"; }
+                        Card {
+                            VerticalLayout {
+                                padding: 14px;
+                                spacing: 8px;
+                                Text { text: "DupeLens " + root.app-version; font-weight: 700; color: Palette.foreground; }
+                                Text { text: "Finds exact duplicate pictures and look-alike pictures, and removes the extras safely."; color: Palette.foreground; wrap: word-wrap; }
+                                Text { text: "DupeLens is original, independently written software released under the MIT License. It is not affiliated with, endorsed by, or derived from PictureEcho or its publisher."; color: Palette.foreground; wrap: word-wrap; }
+                                HorizontalLayout { alignment: start; Button { text: "Open third-party notices"; clicked => { root.open-notices(); } } }
+                            }
+                        }
+                        Card {
+                            VerticalLayout {
+                                padding: 14px;
+                                spacing: 8px;
+                                Text { text: "User interface toolkit"; font-weight: 700; color: Palette.foreground; }
+                                AboutSlint { }
+                            }
+                        }
+                    }
+                }
+
+                if root.page == 4: ScrollView {
+                    VerticalLayout {
+                        spacing: 14px;
+                        padding-right: 12px;
+                        Heading { text: "Settings"; }
+                        Card {
+                            VerticalLayout {
+                                padding: 14px;
+                                spacing: 8px;
+                                HorizontalLayout {
+                                    spacing: 8px;
+                                    Text { text: "Folders that are never scanned"; font-weight: 700; color: Palette.foreground; vertical-alignment: center; horizontal-stretch: 1; }
+                                    Button { text: "Add folder…"; clicked => { root.add-exclusion(); } }
+                                }
+                                for f[i] in root.excluded: HorizontalLayout {
+                                    spacing: 8px;
+                                    height: 32px;
+                                    Text { text: f; vertical-alignment: center; color: Palette.foreground; overflow: elide; horizontal-stretch: 1; }
+                                    Button { text: "Remove"; clicked => { root.remove-exclusion(i); } accessible-label: "Stop excluding " + f; }
+                                }
+                            }
+                        }
+                        Card {
+                            VerticalLayout {
+                                padding: 14px;
+                                spacing: 8px;
+                                Text { text: "Scanning"; font-weight: 700; color: Palette.foreground; }
+                                Text { text: "File types to include (separated by spaces)"; color: Palette.foreground; }
+                                LineEdit { text <=> root.extensions-text; edited(t) => { root.settings-changed(); } accessible-label: "File types"; }
+                                CheckBox { text: "Check exact matches byte by byte (recommended)"; checked <=> root.verify-bytes; toggled => { root.settings-changed(); } }
+                                CheckBox { text: "Follow shortcuts and junction links (can scan the same pictures twice)"; checked <=> root.follow-links; toggled => { root.settings-changed(); } }
+                                HorizontalLayout {
+                                    spacing: 12px;
+                                    Text { text: "Disk reading"; vertical-alignment: center; color: Palette.foreground; }
+                                    ComboBox { model: ["Automatic (gentle on hard disks)", "One file at a time", "Up to 4 files at a time", "Up to 8 files at a time"]; current-index <=> root.io-mode; selected(v) => { root.settings-changed(); } min-width: 280px; accessible-label: "Disk reading"; }
+                                }
+                            }
+                        }
+                        Card {
+                            VerticalLayout {
+                                padding: 14px;
+                                spacing: 8px;
+                                Text { text: "Your data"; font-weight: 700; color: Palette.foreground; }
+                                Hint { text: root.data-folder-text; }
+                                HorizontalLayout {
+                                    spacing: 8px;
+                                    Button { text: "Open data folder"; clicked => { root.open-data-folder(); } }
+                                    Button { text: "Reset demo pictures"; clicked => { root.reset-demo(); } enabled: !root.busy; }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    // ---- overlays ----
+    if root.plan-visible: Rectangle {
+        background: #00000099;
+        TouchArea { }
+        Rectangle {
+            width: min(760px, parent.width - 60px);
+            height: min(620px, parent.height - 60px);
+            background: Palette.background;
+            border-radius: 10px;
+            border-width: 1px;
+            border-color: Palette.border;
+            VerticalLayout {
+                padding: 18px;
+                spacing: 10px;
+                Heading { text: "Review before anything changes"; }
+                Text { text: root.plan-summary; color: Palette.foreground; wrap: word-wrap; }
+                HorizontalLayout {
+                    spacing: 12px;
+                    Text { text: "What to do"; vertical-alignment: center; color: Palette.foreground; }
+                    ComboBox { model: ["Move to the Recycle Bin (recommended)", "Move to another folder", "Delete permanently"]; current-index <=> root.action-index; enabled: !root.executing; min-width: 300px; accessible-label: "What to do with the selected files"; }
+                }
+                if root.action-index == 1: HorizontalLayout {
+                    spacing: 8px;
+                    LineEdit { text <=> root.move-dest; placeholder-text: "Destination folder"; horizontal-stretch: 1; accessible-label: "Destination folder"; }
+                    Button { text: "Browse…"; clicked => { root.browse-dest(); } }
+                }
+                if root.action-index == 2: CheckBox { text: "I understand permanently deleted files cannot be recovered"; checked <=> root.perm-confirmed; }
+                if root.plan-warning != "": Text { text: root.plan-warning; color: #b45309; wrap: word-wrap; }
+                Text { text: "Each file is checked again right before it is touched. Anything that changed since the scan is skipped."; color: Palette.foreground; opacity: 0.75; font-size: 12px; wrap: word-wrap; }
+                ListView {
+                    vertical-stretch: 1;
+                    for r in root.plan-rows: Rectangle {
+                        height: 40px;
+                        VerticalLayout {
+                            alignment: center;
+                            Text { text: r.a; color: Palette.foreground; overflow: elide; }
+                            Text { text: r.b; font-size: 12px; color: Palette.foreground; opacity: 0.7; overflow: elide; }
+                        }
+                    }
+                }
+                if root.executing: VerticalLayout {
+                    spacing: 4px;
+                    ProgressIndicator { progress: root.exec-progress; indeterminate: root.exec-progress < 0; }
+                    Text { text: root.exec-text; color: Palette.foreground; font-size: 12px; overflow: elide; }
+                }
+                HorizontalLayout {
+                    spacing: 8px;
+                    alignment: end;
+                    if !root.executing: Button { text: "Cancel"; clicked => { root.cancel-plan(); } }
+                    if root.executing: Button { text: "Stop"; clicked => { root.cancel-exec(); } }
+                    Button { text: "Confirm"; primary: true; enabled: !root.executing && (root.action-index != 2 || root.perm-confirmed) && (root.action-index != 1 || root.move-dest != ""); clicked => { root.confirm-plan(); } }
+                }
+            }
+        }
+    }
+
+    if root.report-visible: Rectangle {
+        background: #00000099;
+        TouchArea { }
+        Rectangle {
+            width: min(720px, parent.width - 60px);
+            height: root.report-rows.length == 0 ? 190px : min(520px, parent.height - 60px);
+            background: Palette.background;
+            border-radius: 10px;
+            border-width: 1px;
+            border-color: Palette.border;
+            VerticalLayout {
+                padding: 18px;
+                spacing: 10px;
+                Heading { text: "Done"; }
+                Text { text: root.report-summary; color: Palette.foreground; wrap: word-wrap; }
+                ListView {
+                    vertical-stretch: 1;
+                    for r in root.report-rows: Rectangle {
+                        height: 40px;
+                        VerticalLayout {
+                            alignment: center;
+                            Text { text: r.a; color: Palette.foreground; overflow: elide; }
+                            Text { text: r.b; font-size: 12px; color: #b45309; overflow: elide; }
+                        }
+                    }
+                }
+                HorizontalLayout { alignment: end; Button { text: "Close"; primary: true; clicked => { root.close-report(); } } }
+            }
+        }
+    }
+
+    if root.empty-visible: Rectangle {
+        background: #00000099;
+        TouchArea { }
+        Rectangle {
+            width: min(760px, parent.width - 60px);
+            height: min(560px, parent.height - 60px);
+            background: Palette.background;
+            border-radius: 10px;
+            border-width: 1px;
+            border-color: Palette.border;
+            VerticalLayout {
+                padding: 18px;
+                spacing: 10px;
+                Heading { text: "Empty folders"; }
+                Text { text: root.empty-summary; color: Palette.foreground; wrap: word-wrap; }
+                ListView {
+                    vertical-stretch: 1;
+                    for r in root.empty-rows: Rectangle {
+                        height: 30px;
+                        Text { text: r.a; color: Palette.foreground; vertical-alignment: center; horizontal-alignment: left; width: parent.width; overflow: elide; }
+                    }
+                }
+                HorizontalLayout {
+                    spacing: 8px;
+                    alignment: end;
+                    Button { text: "Close"; clicked => { root.empty-visible = false; } }
+                    Button { text: "Move to the Recycle Bin"; primary: true; enabled: root.empty-rows.length > 0; clicked => { root.confirm-empty(); } }
+                }
+            }
+        }
+    }
+
+    if root.compare-visible: Rectangle {
+        background: #000000d9;
+        TouchArea { }
+        VerticalLayout {
+            padding: 22px;
+            spacing: 12px;
+            HorizontalLayout {
+                spacing: 10px;
+                height: 36px;
+                Text { text: root.compare-title; color: #ffffff; font-size: 18px; font-weight: 700; vertical-alignment: center; horizontal-stretch: 1; overflow: elide; }
+                Button { text: "Next photo in group"; enabled: root.cmp-can-next; clicked => { root.compare-next(); } }
+                Button { text: "Close"; primary: true; clicked => { root.compare-visible = false; } }
+            }
+            HorizontalLayout {
+                spacing: 16px;
+                vertical-stretch: 1;
+                ComparePane {
+                    img: root.cmp-left;
+                    heading: root.cmp-left-title;
+                    info: root.cmp-left-info;
+                    marked: root.cmp-left-marked;
+                    status: root.cmp-left-marked ? "Remove" : "Keep";
+                    keep => { root.compare-keep(0); }
+                    open => { root.compare-open-file(0); }
+                }
+                ComparePane {
+                    img: root.cmp-right;
+                    heading: root.cmp-right-title;
+                    info: root.cmp-right-info;
+                    marked: root.cmp-right-marked;
+                    status: root.cmp-right-marked ? "Remove" : "Keep";
+                    keep => { root.compare-keep(1); }
+                    open => { root.compare-open-file(1); }
+                }
+            }
+        }
+    }
+
+    if root.issues-visible: Rectangle {
+        background: #00000099;
+        TouchArea { }
+        Rectangle {
+            width: min(760px, parent.width - 60px);
+            height: min(520px, parent.height - 60px);
+            background: Palette.background;
+            border-radius: 10px;
+            border-width: 1px;
+            border-color: Palette.border;
+            VerticalLayout {
+                padding: 18px;
+                spacing: 10px;
+                Heading { text: "Files that had problems"; }
+                Hint { text: "These files were skipped. Everything else in the scan is unaffected."; }
+                ListView {
+                    vertical-stretch: 1;
+                    for r in root.issue-rows: Rectangle {
+                        height: 44px;
+                        VerticalLayout {
+                            alignment: center;
+                            Text { text: r.a; color: Palette.foreground; overflow: elide; }
+                            Text { text: r.b; font-size: 12px; color: Palette.foreground; opacity: 0.75; overflow: elide; }
+                        }
+                    }
+                }
+                HorizontalLayout { alignment: end; Button { text: "Close"; primary: true; clicked => { root.issues-visible = false; } } }
+            }
+        }
+    }
+}

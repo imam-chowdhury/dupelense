@@ -1,0 +1,628 @@
+{
+  "version": 1,
+  "seed": 1,
+  "files": [
+    {
+      "path": "A/base_00.jpg",
+      "kind": "base",
+      "base": 0,
+      "size": 48458,
+      "sha256": "aa16dffc0db48900b6a53db85ec8efb63d4b9e7182a691263315c8794facf210"
+    },
+    {
+      "path": "A/base_01.jpg",
+      "kind": "base",
+      "base": 1,
+      "size": 49476,
+      "sha256": "1de1f145b768f64f01d74d88f837f01ad9fa111523ca3354f1f599d1c9e9457c"
+    },
+    {
+      "path": "A/base_02.jpg",
+      "kind": "base",
+      "base": 2,
+      "size": 53955,
+      "sha256": "4bd6e7a4f0c492ed85c36591972cfef03b78492f25e2accc22ef1221ade87ad9"
+    },
+    {
+      "path": "A/base_03.jpg",
+      "kind": "base",
+      "base": 3,
+      "size": 52273,
+      "sha256": "0f059cfa2c4695e84b7d4c94c1f89a7170e6f144e11788b4c5f83e23d4ac583c"
+    },
+    {
+      "path": "A/base_04.jpg",
+      "kind": "base",
+      "base": 4,
+      "size": 49843,
+      "sha256": "1551f13eebff1716ad666f0795defdecbd856dac95b98d99ca0d2c659d0a3b72"
+    },
+    {
+      "path": "A/base_05.jpg",
+      "kind": "base",
+      "base": 5,
+      "size": 56378,
+      "sha256": "0d8ed15a7ebdafdb76bc2ae6c574f5a20ecf1593654c00e79205bca84dc06e34"
+    },
+    {
+      "path": "A/base_06.jpg",
+      "kind": "base",
+      "base": 6,
+      "size": 48066,
+      "sha256": "77e2d9a9d6b0fed3e2e4c61eadfd4b7ad322dd8dba5dc6cba145d3306d642b21"
+    },
+    {
+      "path": "A/base_07.jpg",
+      "kind": "base",
+      "base": 7,
+      "size": 58529,
+      "sha256": "ee51c274bef8163d48e64b12e6ff1a571fd429d631470d33a8ac4a48f8df1f09"
+    },
+    {
+      "path": "A/base_08.jpg",
+      "kind": "base",
+      "base": 8,
+      "size": 50710,
+      "sha256": "de546b2f5506c38c4770631d78ff235a83acb1fd99584502fe18f7261c426c5b"
+    },
+    {
+      "path": "A/base_09.jpg",
+      "kind": "base",
+      "base": 9,
+      "size": 45910,
+      "sha256": "e44db8d8956606c9728a9e86c752373456129871a2b34089ef012657a2f83556"
+    },
+    {
+      "path": "A/base_10.jpg",
+      "kind": "base",
+      "base": 10,
+      "size": 54330,
+      "sha256": "a6eb52f69c694bc40d74bc91752f87501968f0bd0a9c229facc482a7b4a09e83"
+    },
+    {
+      "path": "A/base_11.jpg",
+      "kind": "base",
+      "base": 11,
+      "size": 62642,
+      "sha256": "b7be9751f8617b6ab7b7c6343a422ba57799d57bed7ba9f3d65b1d1d73c18f7b"
+    },
+    {
+      "path": "A/base_12.jpg",
+      "kind": "base",
+      "base": 12,
+      "size": 50124,
+      "sha256": "ebf6080e4141225bc2f7dc5197ef957400feade4c7ea7894badaa44e68232bb2"
+    },
+    {
+      "path": "A/base_13.jpg",
+      "kind": "base",
+      "base": 13,
+      "size": 53816,
+      "sha256": "fb70cade8be0fa10f4c01091e2150f8c5970a87346bf1c61094f2cb2d2f4f4f7"
+    },
+    {
+      "path": "A/base_14.jpg",
+      "kind": "base",
+      "base": 14,
+      "size": 56925,
+      "sha256": "4020c81acde02cd8256e8eee6ef945058aab8e6752330a81d8b7fc1093983a15"
+    },
+    {
+      "path": "A/base_15.jpg",
+      "kind": "base",
+      "base": 15,
+      "size": 48002,
+      "sha256": "19a92edde1ef24eb337b6d6362686a667464411cba9057fd24e16be5edbd415c"
+    },
+    {
+      "path": "A/base_16.jpg",
+      "kind": "base",
+      "base": 16,
+      "size": 46480,
+      "sha256": "fca8776f64c2feae13c2d63d5eb07684c9dfdbd8b15260ce84b6f55c593bf72d"
+    },
+    {
+      "path": "A/base_17.jpg",
+      "kind": "base",
+      "base": 17,
+      "size": 58034,
+      "sha256": "14e51491534676b66a71a9cc21ddbe61e78f50e6c3b43c5e3c96e18d9103349b"
+    },
+    {
+      "path": "A/base_18.jpg",
+      "kind": "base",
+      "base": 18,
+      "size": 52674,
+      "sha256": "ac37f8f8a3bdda7eb8a0e641541a74c382c49c633c0cb60c37deb121a21fe215"
+    },
+    {
+      "path": "A/base_19.jpg",
+      "kind": "base",
+      "base": 19,
+      "size": 60167,
+      "sha256": "4721498f2253b659eef204403b58540ac5c693e7a0209afb82488b164f058090"
+    },
+    {
+      "path": "A/base_20.jpg",
+      "kind": "base",
+      "base": 20,
+      "size": 49385,
+      "sha256": "05f6d75d93d4de6cbc1a2173b0db34803e847750f0e13e32012a18bca0ae62f6"
+    },
+    {
+      "path": "A/base_21.jpg",
+      "kind": "base",
+      "base": 21,
+      "size": 49249,
+      "sha256": "9a74aa7097eb05c9728e03398d2ed3b61b5091efbeb5b1a632087095bc16105e"
+    },
+    {
+      "path": "A/base_22.jpg",
+      "kind": "base",
+      "base": 22,
+      "size": 50637,
+      "sha256": "5a35f6f7f8e68d290a3c658576435ba5fec50b45fe3ba489f4eea20717fb6052"
+    },
+    {
+      "path": "A/base_23.jpg",
+      "kind": "base",
+      "base": 23,
+      "size": 63247,
+      "sha256": "05bb20a227ec356f30ce5e37eb50e420c2795c926fabffeba3cd93549bf5cc92"
+    },
+    {
+      "path": "B/holiday_001.jpg",
+      "kind": "exact-copy",
+      "base": 0,
+      "size": 48458,
+      "sha256": "aa16dffc0db48900b6a53db85ec8efb63d4b9e7182a691263315c8794facf210"
+    },
+    {
+      "path": "A/nested/deeper/IMG_0000_copy.jpg",
+      "kind": "exact-copy",
+      "base": 0,
+      "size": 48458,
+      "sha256": "aa16dffc0db48900b6a53db85ec8efb63d4b9e7182a691263315c8794facf210"
+    },
+    {
+      "path": "B/beach.jpg",
+      "kind": "exact-copy",
+      "base": 1,
+      "size": 49476,
+      "sha256": "1de1f145b768f64f01d74d88f837f01ad9fa111523ca3354f1f599d1c9e9457c"
+    },
+    {
+      "path": "B/IMG_2.JPG",
+      "kind": "exact-copy",
+      "base": 2,
+      "size": 53955,
+      "sha256": "4bd6e7a4f0c492ed85c36591972cfef03b78492f25e2accc22ef1221ade87ad9"
+    },
+    {
+      "path": "C/x/IMG_2 (1).jpg",
+      "kind": "exact-copy",
+      "base": 2,
+      "size": 53955,
+      "sha256": "4bd6e7a4f0c492ed85c36591972cfef03b78492f25e2accc22ef1221ade87ad9"
+    },
+    {
+      "path": "C/y/other_name.jpeg",
+      "kind": "exact-copy",
+      "base": 2,
+      "size": 53955,
+      "sha256": "4bd6e7a4f0c492ed85c36591972cfef03b78492f25e2accc22ef1221ade87ad9"
+    },
+    {
+      "path": "A/nested/b3.jpg",
+      "kind": "exact-copy",
+      "base": 3,
+      "size": 52273,
+      "sha256": "0f059cfa2c4695e84b7d4c94c1f89a7170e6f144e11788b4c5f83e23d4ac583c"
+    },
+    {
+      "path": "D/one/photo.jpg",
+      "kind": "same-name-different",
+      "base": 10,
+      "size": 54330,
+      "sha256": "a6eb52f69c694bc40d74bc91752f87501968f0bd0a9c229facc482a7b4a09e83"
+    },
+    {
+      "path": "D/two/photo.jpg",
+      "kind": "same-name-different",
+      "base": 11,
+      "size": 62642,
+      "sha256": "b7be9751f8617b6ab7b7c6343a422ba57799d57bed7ba9f3d65b1d1d73c18f7b"
+    },
+    {
+      "path": "D/three/same.jpg",
+      "kind": "same-name-different",
+      "base": 100,
+      "size": 27196,
+      "sha256": "c7db50fe25794eff34d32deaa0cb4526e6bcc193ff3d1f43c63e614e0359412d"
+    },
+    {
+      "path": "D/four/same.jpg",
+      "kind": "same-name-different",
+      "base": 101,
+      "size": 27145,
+      "sha256": "9e3e18f46dcbe8ec2111734f4e54aa363dc1ecbf7a3ab601736ad151d3182ec7"
+    },
+    {
+      "path": "V/base05_reenc_q55.jpg",
+      "kind": "variant-reencode",
+      "base": 5,
+      "size": 13988,
+      "sha256": "e12736096a753259b8cb66a07f7f36231d576b3f3f27a2db27f910befb309a9d"
+    },
+    {
+      "path": "V/base05_half.jpg",
+      "kind": "variant-resize",
+      "base": 5,
+      "size": 8793,
+      "sha256": "2af064763d061e693cdd25f06bb59b787e34a08567617e1b245357285b61ac0d"
+    },
+    {
+      "path": "V/base05_rot90.jpg",
+      "kind": "variant-rotate",
+      "base": 5,
+      "size": 35353,
+      "sha256": "2881a5b3a10ce4868a5fb6b4f995bd18628abb278bd72fa2e97d2d750bbd0fea"
+    },
+    {
+      "path": "V/base05_meta.jpg",
+      "kind": "variant-metadata",
+      "base": 5,
+      "size": 56402,
+      "sha256": "48aadb2f6d84dfc91d6ef9d54af6c1ff8b142545d3a6579576e9ac293e9db867"
+    },
+    {
+      "path": "V/base05.png",
+      "kind": "variant-png",
+      "base": 5,
+      "size": 276974,
+      "sha256": "15aef1de49d49d6d2728fd074050d6a8d0535b3dc8741e645a3b79b2db8ede99"
+    },
+    {
+      "path": "V/base05_bright.jpg",
+      "kind": "variant-brightness",
+      "base": 5,
+      "size": 51722,
+      "sha256": "552540af4c4f5caf028ed812d79e4f73472a20923a966e3cb443c911de903915"
+    },
+    {
+      "path": "V/base07_reenc_q60.jpg",
+      "kind": "variant-reencode",
+      "base": 7,
+      "size": 14545,
+      "sha256": "88d24c9b1d6fac1d7d753587fbe32cc2ba538cb6137839b8b0d80bb2a5e69ac0"
+    },
+    {
+      "path": "V/base07_rot270.jpg",
+      "kind": "variant-rotate",
+      "base": 7,
+      "size": 31159,
+      "sha256": "5e0647eca4c6afd2c21bc6d3ac0a119780960081127934e589eed976b8f5272c"
+    },
+    {
+      "path": "U/ünïcödé_фото_写真/ファイル.jpg",
+      "kind": "exact-copy",
+      "base": 12,
+      "size": 50124,
+      "sha256": "ebf6080e4141225bc2f7dc5197ef957400feade4c7ea7894badaa44e68232bb2"
+    },
+    {
+      "path": "L/segment_0_xxxxxxxxxxxxxxxxxxxxxxxx/segment_1_xxxxxxxxxxxxxxxxxxxxxxxx/segment_2_xxxxxxxxxxxxxxxxxxxxxxxx/segment_3_xxxxxxxxxxxxxxxxxxxxxxxx/segment_4_xxxxxxxxxxxxxxxxxxxxxxxx/segment_5_xxxxxxxxxxxxxxxxxxxxxxxx/segment_6_xxxxxxxxxxxxxxxxxxxxxxxx/segment_7_xxxxxxxxxxxxxxxxxxxxxxxx/segment_8_xxxxxxxxxxxxxxxxxxxxxxxx/long_path_copy.jpg",
+      "kind": "exact-copy",
+      "base": 13,
+      "size": 53816,
+      "sha256": "fb70cade8be0fa10f4c01091e2150f8c5970a87346bf1c61094f2cb2d2f4f4f7"
+    },
+    {
+      "path": "E/truncated.jpg",
+      "kind": "broken",
+      "base": null,
+      "size": 18975,
+      "sha256": "4eb1a1f29f3490f90c683b37366a4afb8ffcb89656cbc47367089597612b7780"
+    },
+    {
+      "path": "E/empty.jpg",
+      "kind": "broken-empty",
+      "base": null,
+      "size": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "E/garbage.jpg",
+      "kind": "broken",
+      "base": null,
+      "size": 4096,
+      "sha256": "1ec9c05f1206c30fd52f333ac522506cf369b9d42655daff40e2a6557ac0b230"
+    },
+    {
+      "path": "H/orig.jpg",
+      "kind": "hardlink-origin",
+      "base": 15,
+      "size": 48002,
+      "sha256": "19a92edde1ef24eb337b6d6362686a667464411cba9057fd24e16be5edbd415c"
+    },
+    {
+      "path": "H/link.jpg",
+      "kind": "hardlink",
+      "base": 15,
+      "size": 48002,
+      "sha256": "19a92edde1ef24eb337b6d6362686a667464411cba9057fd24e16be5edbd415c"
+    },
+    {
+      "path": "H/independent_copy.jpg",
+      "kind": "exact-copy",
+      "base": 15,
+      "size": 48002,
+      "sha256": "19a92edde1ef24eb337b6d6362686a667464411cba9057fd24e16be5edbd415c"
+    }
+  ],
+  "exact_groups": [
+    {
+      "paths": [
+        "A/base_00.jpg",
+        "A/nested/deeper/IMG_0000_copy.jpg",
+        "B/holiday_001.jpg"
+      ],
+      "physical_files": 3,
+      "size": 48458,
+      "recoverable_bytes": 96916
+    },
+    {
+      "paths": [
+        "A/base_01.jpg",
+        "B/beach.jpg"
+      ],
+      "physical_files": 2,
+      "size": 49476,
+      "recoverable_bytes": 49476
+    },
+    {
+      "paths": [
+        "A/base_02.jpg",
+        "B/IMG_2.JPG",
+        "C/x/IMG_2 (1).jpg",
+        "C/y/other_name.jpeg"
+      ],
+      "physical_files": 4,
+      "size": 53955,
+      "recoverable_bytes": 161865
+    },
+    {
+      "paths": [
+        "A/base_03.jpg",
+        "A/nested/b3.jpg"
+      ],
+      "physical_files": 2,
+      "size": 52273,
+      "recoverable_bytes": 52273
+    },
+    {
+      "paths": [
+        "A/base_10.jpg",
+        "D/one/photo.jpg"
+      ],
+      "physical_files": 2,
+      "size": 54330,
+      "recoverable_bytes": 54330
+    },
+    {
+      "paths": [
+        "A/base_11.jpg",
+        "D/two/photo.jpg"
+      ],
+      "physical_files": 2,
+      "size": 62642,
+      "recoverable_bytes": 62642
+    },
+    {
+      "paths": [
+        "A/base_12.jpg",
+        "U/ünïcödé_фото_写真/ファイル.jpg"
+      ],
+      "physical_files": 2,
+      "size": 50124,
+      "recoverable_bytes": 50124
+    },
+    {
+      "paths": [
+        "A/base_13.jpg",
+        "L/segment_0_xxxxxxxxxxxxxxxxxxxxxxxx/segment_1_xxxxxxxxxxxxxxxxxxxxxxxx/segment_2_xxxxxxxxxxxxxxxxxxxxxxxx/segment_3_xxxxxxxxxxxxxxxxxxxxxxxx/segment_4_xxxxxxxxxxxxxxxxxxxxxxxx/segment_5_xxxxxxxxxxxxxxxxxxxxxxxx/segment_6_xxxxxxxxxxxxxxxxxxxxxxxx/segment_7_xxxxxxxxxxxxxxxxxxxxxxxx/segment_8_xxxxxxxxxxxxxxxxxxxxxxxx/long_path_copy.jpg"
+      ],
+      "physical_files": 2,
+      "size": 53816,
+      "recoverable_bytes": 53816
+    },
+    {
+      "paths": [
+        "A/base_15.jpg",
+        "H/independent_copy.jpg",
+        "H/link.jpg",
+        "H/orig.jpg"
+      ],
+      "physical_files": 3,
+      "size": 48002,
+      "recoverable_bytes": 96004
+    }
+  ],
+  "similar_groups": [
+    {
+      "base": 0,
+      "paths": [
+        "A/base_00.jpg"
+      ]
+    },
+    {
+      "base": 1,
+      "paths": [
+        "A/base_01.jpg"
+      ]
+    },
+    {
+      "base": 2,
+      "paths": [
+        "A/base_02.jpg"
+      ]
+    },
+    {
+      "base": 3,
+      "paths": [
+        "A/base_03.jpg"
+      ]
+    },
+    {
+      "base": 4,
+      "paths": [
+        "A/base_04.jpg"
+      ]
+    },
+    {
+      "base": 5,
+      "paths": [
+        "A/base_05.jpg",
+        "V/base05.png",
+        "V/base05_bright.jpg",
+        "V/base05_half.jpg",
+        "V/base05_meta.jpg",
+        "V/base05_reenc_q55.jpg",
+        "V/base05_rot90.jpg"
+      ]
+    },
+    {
+      "base": 6,
+      "paths": [
+        "A/base_06.jpg"
+      ]
+    },
+    {
+      "base": 7,
+      "paths": [
+        "A/base_07.jpg",
+        "V/base07_reenc_q60.jpg",
+        "V/base07_rot270.jpg"
+      ]
+    },
+    {
+      "base": 8,
+      "paths": [
+        "A/base_08.jpg"
+      ]
+    },
+    {
+      "base": 9,
+      "paths": [
+        "A/base_09.jpg"
+      ]
+    },
+    {
+      "base": 10,
+      "paths": [
+        "A/base_10.jpg",
+        "D/one/photo.jpg"
+      ]
+    },
+    {
+      "base": 11,
+      "paths": [
+        "A/base_11.jpg",
+        "D/two/photo.jpg"
+      ]
+    },
+    {
+      "base": 12,
+      "paths": [
+        "A/base_12.jpg"
+      ]
+    },
+    {
+      "base": 13,
+      "paths": [
+        "A/base_13.jpg"
+      ]
+    },
+    {
+      "base": 14,
+      "paths": [
+        "A/base_14.jpg"
+      ]
+    },
+    {
+      "base": 15,
+      "paths": [
+        "A/base_15.jpg"
+      ]
+    },
+    {
+      "base": 16,
+      "paths": [
+        "A/base_16.jpg"
+      ]
+    },
+    {
+      "base": 17,
+      "paths": [
+        "A/base_17.jpg"
+      ]
+    },
+    {
+      "base": 18,
+      "paths": [
+        "A/base_18.jpg"
+      ]
+    },
+    {
+      "base": 19,
+      "paths": [
+        "A/base_19.jpg"
+      ]
+    },
+    {
+      "base": 20,
+      "paths": [
+        "A/base_20.jpg"
+      ]
+    },
+    {
+      "base": 21,
+      "paths": [
+        "A/base_21.jpg"
+      ]
+    },
+    {
+      "base": 22,
+      "paths": [
+        "A/base_22.jpg"
+      ]
+    },
+    {
+      "base": 23,
+      "paths": [
+        "A/base_23.jpg"
+      ]
+    },
+    {
+      "base": 100,
+      "paths": [
+        "D/three/same.jpg"
+      ]
+    },
+    {
+      "base": 101,
+      "paths": [
+        "D/four/same.jpg"
+      ]
+    }
+  ],
+  "broken": [
+    "E/truncated.jpg",
+    "E/garbage.jpg"
+  ],
+  "notes": [
+    "long path length (relative) = 335",
+    "E/empty.jpg has size 0: skipped by min_size, never grouped",
+    "J/loop is a directory junction to A (must not cause double counting when links are not followed)"
+  ]
+}

@@ -1,0 +1,26 @@
+﻿  stdout: STARTUP_TO_SHOW_MS=24.7
+  stdout: UI_ACK_LATENCY_MS=0.051
+  stdout: WORKER_STOP_LATENCY_MS=Some(0.30870000000000003)
+  stdout: STARTUP_TO_SHOW_MS=26.9
+  stdout: UI_ACK_LATENCY_MS=0.045
+  stdout: WORKER_STOP_LATENCY_MS=Some(0.7105)
+  stdout: STARTUP_TO_SHOW_MS=30.1
+  stdout: UI_ACK_LATENCY_MS=0.062
+  stdout: WORKER_STOP_LATENCY_MS=Some(0.3316)
+  stdout: STARTUP_TO_SHOW_MS=29.5
+  stdout: UI_ACK_LATENCY_MS=0.044
+  stdout: WORKER_STOP_LATENCY_MS=Some(0.7522)
+  stdout: STARTUP_TO_SHOW_MS=27.6
+  stdout: UI_ACK_LATENCY_MS=0.028
+  stdout: WORKER_STOP_LATENCY_MS=Some(0.1728)
+
+Run TimeToWindowMs PrivateMiB WorkingSetMiB IdleCpuPct ProcCount
+--- -------------- ---------- ------------- ---------- ---------
+  1            149        8.7          26.1          0         1
+  2            155        8.8          26.2          0         1
+  3            171        8.8          26.2          0         1
+  4            170          9          26.3          0         1
+  5            143        8.8          26.2          0         1
+
+
+TimeToWindow median=155 min=143 max=171 ms

@@ -1,0 +1,36 @@
+﻿
+161.4	synthetic_groups	100000
+164.4	window_shown_ms	164.3
+165.1	first_event_loop_turn_ms	
+4775.5	callback_apply_rule_ms	63.162
+7560.4	callback_clear_selection_ms	11.143
+10456.6	callback_apply_rule_ms	73.576
+13239.9	callback_clear_selection_ms	15.259
+16175.5	callback_apply_rule_ms	107.281
+18917.1	callback_clear_selection_ms	15.094
+21807.5	callback_apply_rule_ms	73.932
+24573.1	callback_clear_selection_ms	14.306
+27449.5	callback_apply_rule_ms	71.307
+30228.2	callback_clear_selection_ms	18.159
+33123.4	callback_apply_rule_ms	75.522
+36106.8	callback_review_ms	127.963
+42059.7	callback_review_ms	109.323
+48021.3	callback_review_ms	112.673
+53995.8	callback_review_ms	125.757
+59938.7	callback_review_ms	113.166
+65777.1	callback_clear_selection_ms	11.093
+68617.9	callback_row_toggled_ms	5.611
+71022.7	callback_row_toggled_ms	0.816
+73468.9	callback_row_toggled_ms	5.295
+75880.5	callback_row_toggled_ms	0.775
+78319.5	callback_row_toggled_ms	5.360
+80716.7	callback_row_toggled_ms	0.781
+83159.8	callback_row_toggled_ms	4.908
+85570.0	callback_row_toggled_ms	0.802
+88002.5	callback_row_toggled_ms	4.834
+90433.9	callback_row_toggled_ms	22.814
+92835.4	callback_page_changed_ms	0.070
+96002.8	callback_page_changed_ms	0.003
+98731.9	callback_page_changed_ms	0.003
+101460.0	callback_page_changed_ms	0.002
+102208.4	exit	

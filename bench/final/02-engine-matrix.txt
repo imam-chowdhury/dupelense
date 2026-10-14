@@ -1,0 +1,18 @@
+﻿Host: 12th Gen Intel(R) Core(TM) i7-12700K, 55.8 GiB RAM, Microsoft Windows 11 Enterprise
+Background CPU load from other applications before the run: 15.7 %. Files were written earlier; the OS file cache is warm (cold-disk numbers not measured).
+[SSD (Samsung 980 NVMe) 10k files / 563 MB, exact only, auto io]
+# dir=C:\Users\ihc\Documents\Clone PictureEcho\bench\data\ssd-10k similar=false io_threads=4 (auto would be 4) rotational=Some(false) | files=10000 exact_groups=1260 similar_groups=0 bytes_read=568963539 hashed_fresh=5678
+  first scan   : median 0.882 s (min 0.860, max 0.907, n=5)
+  cached rescan: median 0.282 s (min 0.275, max 0.298, n=5)
+[SSD 10k files, exact + similar (rotation invariant, threshold 6)]
+# dir=C:\Users\ihc\Documents\Clone PictureEcho\bench\data\ssd-10k similar=true io_threads=4 (auto would be 4) rotational=Some(false) | files=10000 exact_groups=1260 similar_groups=769 bytes_read=568963539 hashed_fresh=5678
+  first scan   : median 4.927 s (min 4.877, max 4.956, n=5)
+  cached rescan: median 0.521 s (min 0.514, max 0.523, n=5)
+[HDD (Toshiba DT01ACA100) 10k files, exact only, auto io (1 thread)]
+# dir=D:\DupeLensBench\hdd-10k similar=false io_threads=1 (auto would be 1) rotational=Some(true) | files=10000 exact_groups=1260 similar_groups=0 bytes_read=568963539 hashed_fresh=5678
+  first scan   : median 1.583 s (min 1.516, max 1.640, n=5)
+  cached rescan: median 0.540 s (min 0.497, max 0.557, n=5)
+[HDD 10k files, exact only, forced 4 threads]
+# dir=D:\DupeLensBench\hdd-10k similar=false io_threads=4 (auto would be 1) rotational=Some(true) | files=10000 exact_groups=1260 similar_groups=0 bytes_read=568963539 hashed_fresh=5678
+  first scan   : median 0.606 s (min 0.595, max 0.634, n=5)
+  cached rescan: median 0.239 s (min 0.235, max 0.251, n=5)

@@ -1,0 +1,16 @@
+
+Name                                   Length
+----                                   ------
+01-scan-page.png                        89379
+02-exact-results-selection-compare.png 356816
+03-review-before-action.png            251705
+04-similar-pictures-compare.png        253257
+05-done-report.png                     130907
+06-history.png                          37314
+07-settings.png                         69489
+08-about.png                            65949
+09-scan-in-progress.png                 86219
+10-empty-folders.png                    58547
+11-100k-groups-list.png                113749
+
+

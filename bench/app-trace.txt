@@ -1,0 +1,8 @@
+﻿
+61.0	window_shown_ms	60.8
+61.6	first_event_loop_turn_ms	
+360.8	scan_start	roots=1 io_threads=1 similar=false full_verify=false
+2083.2	loop_interval_ms_p50_p95_p99_max	10.31 10.94 11.29 11.50 n=165
+2085.3	scan_done_ms	1721.6
+2085.9	scan_stats	ScanStats { files_seen: 10000, files_added: 10000, files_changed: 0, files_unchanged: 0, files_renamed: 0, files_missing: 0, cloud_skipped: 0, hashed_fresh: 5678, hashed_cached: 0, bytes_read: 568963539, unstable: 0, decode_failed: 0, unreadable: 0 } exact_groups=1260 similar_groups=0
+2088.1	exit	

@@ -1,0 +1,8 @@
+58.4	window_shown_ms	57.9
+59.1	first_event_loop_turn_ms	
+82060.3	scan_start	roots=1 io_threads=4 similar=false full_verify=false
+82074.0	scan_done_ms	12.8
+82074.6	scan_stats	ScanStats { files_seen: 17, files_added: 17, files_changed: 0, files_unchanged: 0, files_renamed: 0, files_missing: 0, cloud_skipped: 0, hashed_fresh: 0, hashed_cached: 0, bytes_read: 0, unstable: 0, decode_failed: 0, unreadable: 0 } exact_groups=0 similar_groups=0
+84359.7	scan_start	roots=1 io_threads=4 similar=false full_verify=false
+84368.4	scan_done_ms	7.6
+84369.1	scan_stats	ScanStats { files_seen: 17, files_added: 0, files_changed: 0, files_unchanged: 17, files_renamed: 0, files_missing: 0, cloud_skipped: 0, hashed_fresh: 0, hashed_cached: 0, bytes_read: 0, unstable: 0, decode_failed: 0, unreadable: 0 } exact_groups=0 similar_groups=0

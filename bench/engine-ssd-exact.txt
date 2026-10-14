@@ -1,0 +1,7 @@
+﻿# dir=C:\Users\ihc\Documents\Clone PictureEcho\bench\data\ssd-10k similar=false io_threads=4 (auto would be 4) rotational=Some(false)
+first_scan	run=1	6.161s	files=10000	exact_groups=1260	similar_groups=0	bytes_read=568963539	hashed_fresh=5678	unreadable=0
+cached_rescan	run=1	1.881s	files=10000	exact_groups=1260	similar_groups=0	bytes_read=236760076	hashed_fresh=0	unreadable=0
+first_scan	run=2	6.154s	files=10000	exact_groups=1260	similar_groups=0	bytes_read=568963539	hashed_fresh=5678	unreadable=0
+cached_rescan	run=2	1.746s	files=10000	exact_groups=1260	similar_groups=0	bytes_read=236760076	hashed_fresh=0	unreadable=0
+first_scan	run=3	6.058s	files=10000	exact_groups=1260	similar_groups=0	bytes_read=568963539	hashed_fresh=5678	unreadable=0
+cached_rescan	run=3	1.804s	files=10000	exact_groups=1260	similar_groups=0	bytes_read=236760076	hashed_fresh=0	unreadable=0

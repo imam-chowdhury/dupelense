@@ -1,0 +1,589 @@
+//! Compact local index (SQLite). Schema version is tracked in `PRAGMA user_version`.
+//!
+//! Cache validity rules (see docs/architecture.md):
+//! * a stored hash/analysis is kept only while (path, size, mtime_ns) are unchanged AND, once known,
+//!   the physical file identity is unchanged;
+//! * size + mtime do not PROVE unchanged content, so a "full verify" scan clears every cached hash;
+//! * exact groups are byte-compared in the scan that reports them, or labelled `HashOnly`.
+
+use crate::hashing::Hash32;
+use crate::identity::path_key;
+use crate::walk::WalkedFile;
+use crate::{Error, Result};
+use rusqlite::{params, Connection, OptionalExtension, Row};
+use std::path::{Path, PathBuf};
+
+/// v1: initial. v2: composite indexes replace idx_files_seen (SQLite picked the unselective single-column
+/// index and scanned the whole table per lookup; measured 5.5 s of the 10k-file partial-hash phase).
+pub const SCHEMA_VERSION: i64 = 2;
+
+#[derive(Clone, Debug)]
+pub struct FileRow {
+    pub id: i64,
+    pub path: PathBuf,
+    pub size: u64,
+    pub mtime_ns: i64,
+    pub file_key: Option<String>,
+    pub nlink: Option<u32>,
+    pub quick_hash: Option<Hash32>,
+    pub quick_is_full: bool,
+    pub full_hash: Option<Hash32>,
+    pub width: Option<u32>,
+    pub height: Option<u32>,
+    pub selected: bool,
+}
+
+impl FileRow {
+    pub fn physical(&self) -> String {
+        self.file_key.clone().unwrap_or_else(|| format!("path:{}", path_key(&self.path)))
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Change {
+    Added,
+    Changed,
+    Unchanged,
+}
+
+#[derive(Debug, Default)]
+pub struct Reconcile {
+    pub missing: Vec<PathBuf>,
+    pub renamed: u64,
+}
+
+#[derive(Clone, Debug)]
+pub struct HistoryEntry {
+    pub id: i64,
+    pub ts: i64,
+    pub action: String,
+    pub requested: i64,
+    pub succeeded: i64,
+    pub failed: i64,
+    pub destination: Option<String>,
+    pub detail: String,
+}
+
+#[derive(Clone, Debug)]
+pub struct ImageInfo {
+    pub width: u32,
+    pub height: u32,
+    pub dhash: [u64; 4],
+    pub ahash: u64,
+    pub sig: Vec<u8>,
+}
+
+pub struct Store {
+    conn: Connection,
+}
+
+const SELECT_ROW: &str = "id, path, size, mtime_ns, file_key, nlink, quick_hash, quick_is_full, full_hash, width, height, selected";
+
+fn blob32(v: Option<Vec<u8>>) -> Option<Hash32> {
+    v.and_then(|b| b.try_into().ok())
+}
+
+fn map_row(r: &Row) -> rusqlite::Result<FileRow> {
+    Ok(FileRow {
+        id: r.get(0)?,
+        path: PathBuf::from(r.get::<_, String>(1)?),
+        size: r.get::<_, i64>(2)? as u64,
+        mtime_ns: r.get(3)?,
+        file_key: r.get(4)?,
+        nlink: r.get::<_, Option<i64>>(5)?.map(|n| n as u32),
+        quick_hash: blob32(r.get(6)?),
+        quick_is_full: r.get::<_, i64>(7)? != 0,
+        full_hash: blob32(r.get(8)?),
+        width: r.get::<_, Option<i64>>(9)?.map(|n| n as u32),
+        height: r.get::<_, Option<i64>>(10)?.map(|n| n as u32),
+        selected: r.get::<_, i64>(11)? != 0,
+    })
+}
+
+const PHYS: &str = "COALESCE(file_key, 'path:' || path_key)";
+
+impl Store {
+    pub fn open(path: &Path) -> Result<Store> {
+        if let Some(dir) = path.parent() {
+            std::fs::create_dir_all(dir).map_err(|e| Error::io(dir, e))?;
+        }
+        Self::init(Connection::open(path)?)
+    }
+
+    pub fn open_in_memory() -> Result<Store> {
+        Self::init(Connection::open_in_memory()?)
+    }
+
+    fn init(conn: Connection) -> Result<Store> {
+        conn.execute_batch(
+            "PRAGMA journal_mode=WAL; PRAGMA synchronous=NORMAL; PRAGMA cache_size=-8192; PRAGMA mmap_size=0; PRAGMA foreign_keys=ON;",
+        )?;
+        let v: i64 = conn.query_row("PRAGMA user_version", [], |r| r.get(0))?;
+        if v > SCHEMA_VERSION {
+            return Err(Error::Other(format!("index schema {v} is newer than this app understands ({SCHEMA_VERSION})")));
+        }
+        if v < 1 {
+            conn.execute_batch(
+                "CREATE TABLE meta(key TEXT PRIMARY KEY, value TEXT NOT NULL);
+                 CREATE TABLE files(
+                   id INTEGER PRIMARY KEY,
+                   path TEXT NOT NULL,
+                   path_key TEXT NOT NULL UNIQUE,
+                   size INTEGER NOT NULL,
+                   mtime_ns INTEGER NOT NULL,
+                   file_key TEXT,
+                   nlink INTEGER,
+                   first_gen INTEGER NOT NULL,
+                   seen_gen INTEGER NOT NULL,
+                   quick_hash BLOB,
+                   quick_is_full INTEGER NOT NULL DEFAULT 0,
+                   full_hash BLOB,
+                   hash_gen INTEGER,
+                   width INTEGER, height INTEGER,
+                   dhash BLOB, ahash BLOB, sig BLOB,
+                   decode_error TEXT,
+                   selected INTEGER NOT NULL DEFAULT 0
+                 );
+                 CREATE INDEX idx_files_size ON files(size);
+                 CREATE INDEX idx_files_full ON files(full_hash);
+                 CREATE INDEX idx_files_seen ON files(seen_gen);
+                 CREATE TABLE history(
+                   id INTEGER PRIMARY KEY AUTOINCREMENT,
+                   ts INTEGER NOT NULL, action TEXT NOT NULL,
+                   requested INTEGER NOT NULL, succeeded INTEGER NOT NULL, failed INTEGER NOT NULL,
+                   destination TEXT, detail TEXT NOT NULL
+                 );
+                 CREATE TABLE settings(key TEXT PRIMARY KEY, value TEXT NOT NULL);
+                 CREATE TABLE tasks(name TEXT PRIMARY KEY, config_json TEXT NOT NULL, updated_at INTEGER NOT NULL);
+                 PRAGMA user_version=1;",
+            )?;
+        }
+        if v < 2 {
+            conn.execute_batch(
+                "DROP INDEX IF EXISTS idx_files_seen;
+                 DROP INDEX IF EXISTS idx_files_size;
+                 DROP INDEX IF EXISTS idx_files_full;
+                 CREATE INDEX idx_files_size_gen ON files(size, seen_gen);
+                 CREATE INDEX idx_files_full_gen ON files(full_hash, size, seen_gen);
+                 CREATE INDEX idx_files_key_size ON files(file_key, size);
+                 PRAGMA user_version=2;",
+            )?;
+        }
+        let st = Store { conn };
+        // Perceptual signatures are only comparable within one version of the analysis pipeline.
+        let have: Option<String> = st.conn.query_row("SELECT value FROM meta WHERE key='analysis_version'", [], |r| r.get(0)).optional()?;
+        if have.as_deref() != Some(crate::imaging::ANALYSIS_VERSION) {
+            st.conn.execute("UPDATE files SET width=NULL,height=NULL,dhash=NULL,ahash=NULL,sig=NULL,decode_error=NULL", [])?;
+            st.conn.execute(
+                "INSERT INTO meta(key,value) VALUES('analysis_version',?1) ON CONFLICT(key) DO UPDATE SET value=excluded.value",
+                params![crate::imaging::ANALYSIS_VERSION],
+            )?;
+        }
+        Ok(st)
+    }
+
+    pub fn begin(&self) -> Result<()> {
+        self.conn.execute_batch("BEGIN")?;
+        Ok(())
+    }
+    pub fn commit(&self) -> Result<()> {
+        self.conn.execute_batch("COMMIT")?;
+        Ok(())
+    }
+    pub fn rollback(&self) {
+        let _ = self.conn.execute_batch("ROLLBACK");
+    }
+
+    pub fn next_generation(&self) -> Result<i64> {
+        let cur: Option<String> = self.conn.query_row("SELECT value FROM meta WHERE key='gen'", [], |r| r.get(0)).optional()?;
+        let next = cur.and_then(|s| s.parse::<i64>().ok()).unwrap_or(0) + 1;
+        self.conn.execute("INSERT INTO meta(key,value) VALUES('gen',?1) ON CONFLICT(key) DO UPDATE SET value=excluded.value", params![next.to_string()])?;
+        Ok(next)
+    }
+
+    pub fn current_generation(&self) -> Result<i64> {
+        let cur: Option<String> = self.conn.query_row("SELECT value FROM meta WHERE key='gen'", [], |r| r.get(0)).optional()?;
+        Ok(cur.and_then(|s| s.parse().ok()).unwrap_or(0))
+    }
+
+    pub fn upsert_walked(&self, f: &WalkedFile, gen: i64) -> Result<Change> {
+        let key = path_key(&f.path);
+        let path = f.path.to_string_lossy().to_string();
+        let existing: Option<(i64, i64, i64)> = self
+            .conn
+            .prepare_cached("SELECT id,size,mtime_ns FROM files WHERE path_key=?1")?
+            .query_row(params![key], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))
+            .optional()?;
+        match existing {
+            None => {
+                self.conn
+                    .prepare_cached("INSERT INTO files(path,path_key,size,mtime_ns,first_gen,seen_gen) VALUES(?1,?2,?3,?4,?5,?5)")?
+                    .execute(params![path, key, f.size as i64, f.mtime_ns, gen])?;
+                Ok(Change::Added)
+            }
+            Some((id, size, mtime)) if size == f.size as i64 && mtime == f.mtime_ns => {
+                self.conn.prepare_cached("UPDATE files SET path=?1, seen_gen=?2 WHERE id=?3")?.execute(params![path, gen, id])?;
+                Ok(Change::Unchanged)
+            }
+            Some((id, ..)) => {
+                self.conn
+                    .prepare_cached(
+                        "UPDATE files SET path=?1,size=?2,mtime_ns=?3,seen_gen=?4,file_key=NULL,nlink=NULL,quick_hash=NULL,quick_is_full=0,
+                         full_hash=NULL,hash_gen=NULL,width=NULL,height=NULL,dhash=NULL,ahash=NULL,sig=NULL,decode_error=NULL WHERE id=?5",
+                    )?
+                    .execute(params![path, f.size as i64, f.mtime_ns, gen, id])?;
+                Ok(Change::Changed)
+            }
+        }
+    }
+
+    /// After a COMPLETE enumeration: transfer cache across proven renames, drop rows no longer present
+    /// under the scanned roots. Rows under roots that were not scanned are never touched.
+    pub fn reconcile(&self, gen: i64, roots: &[PathBuf]) -> Result<Reconcile> {
+        let mut missing: Vec<FileRow> = vec![];
+        for r in roots {
+            let k = path_key(r);
+            let lo = format!("{}\\", k.trim_end_matches('\\'));
+            let hi = format!("{}]", k.trim_end_matches('\\'));
+            let mut st = self.conn.prepare(&format!(
+                "SELECT {SELECT_ROW} FROM files WHERE seen_gen < ?1 AND path_key >= ?2 AND path_key < ?3"
+            ))?;
+            let rows = st.query_map(params![gen, lo, hi], map_row)?;
+            for row in rows {
+                missing.push(row?);
+            }
+        }
+        let mut rec = Reconcile::default();
+        if !missing.is_empty() {
+            let mut by_sig: std::collections::HashMap<(u64, i64), Vec<usize>> = Default::default();
+            for (i, m) in missing.iter().enumerate() {
+                if m.file_key.is_some() {
+                    by_sig.entry((m.size, m.mtime_ns)).or_default().push(i);
+                }
+            }
+            let mut st = self.conn.prepare(&format!("SELECT {SELECT_ROW} FROM files WHERE first_gen = ?1"))?;
+            let added: Vec<FileRow> = st.query_map(params![gen], map_row)?.collect::<std::result::Result<_, _>>()?;
+            let mut used = vec![false; missing.len()];
+            for a in added {
+                if let Some(cands) = by_sig.get(&(a.size, a.mtime_ns)) {
+                    if let Ok(ident) = crate::identity::query_identity(&a.path) {
+                        let key = ident.key();
+                        if let Some(&mi) = cands.iter().find(|&&i| !used[i] && missing[i].file_key.as_deref() == Some(&key)) {
+                            used[mi] = true;
+                            let m = &missing[mi];
+                            self.conn.execute(
+                                "UPDATE files SET file_key=?1,nlink=?2,
+                                   quick_hash=(SELECT quick_hash FROM files WHERE id=?3), quick_is_full=(SELECT quick_is_full FROM files WHERE id=?3),
+                                   full_hash=(SELECT full_hash FROM files WHERE id=?3), hash_gen=(SELECT hash_gen FROM files WHERE id=?3),
+                                   width=(SELECT width FROM files WHERE id=?3), height=(SELECT height FROM files WHERE id=?3),
+                                   dhash=(SELECT dhash FROM files WHERE id=?3), ahash=(SELECT ahash FROM files WHERE id=?3), sig=(SELECT sig FROM files WHERE id=?3)
+                                 WHERE id=?4",
+                                params![key, ident.nlink, m.id, a.id],
+                            )?;
+                            rec.renamed += 1;
+                        }
+                    }
+                }
+            }
+        }
+        for m in &missing {
+            self.conn.execute("DELETE FROM files WHERE id=?1", params![m.id])?;
+            rec.missing.push(m.path.clone());
+        }
+        Ok(rec)
+    }
+
+    pub fn clear_hashes(&self, gen: i64) -> Result<()> {
+        self.conn.execute(
+            "UPDATE files SET quick_hash=NULL,quick_is_full=0,full_hash=NULL,hash_gen=NULL,file_key=NULL,nlink=NULL,
+             width=NULL,height=NULL,dhash=NULL,ahash=NULL,sig=NULL,decode_error=NULL WHERE seen_gen=?1",
+            params![gen],
+        )?;
+        Ok(())
+    }
+
+    fn rows(&self, sql: &str, p: impl rusqlite::Params) -> Result<Vec<FileRow>> {
+        let mut st = self.conn.prepare(sql)?;
+        let v = st.query_map(p, map_row)?.collect::<std::result::Result<Vec<_>, _>>()?;
+        Ok(v)
+    }
+
+    pub fn count_seen(&self, gen: i64) -> Result<u64> {
+        Ok(self.conn.query_row("SELECT COUNT(*) FROM files WHERE seen_gen=?1", params![gen], |r| r.get::<_, i64>(0))? as u64)
+    }
+
+    /// Rows whose size is shared with at least one other path and whose identity is unknown.
+    pub fn rows_needing_identity(&self, gen: i64, after: i64, limit: usize) -> Result<Vec<FileRow>> {
+        self.rows(
+            &format!(
+                "SELECT {SELECT_ROW} FROM files WHERE seen_gen=?1 AND id>?2 AND file_key IS NULL AND size IN
+                 (SELECT size FROM files WHERE seen_gen=?1 GROUP BY size HAVING COUNT(*)>1) ORDER BY id LIMIT ?3"
+            ),
+            params![gen, after, limit as i64],
+        )
+    }
+
+    /// Record identity; if a previously known identity differs the file was replaced -> drop cached hashes.
+    pub fn set_identity(&self, id: i64, key: &str, nlink: u32) -> Result<bool> {
+        let old: Option<String> = self.conn.query_row("SELECT file_key FROM files WHERE id=?1", params![id], |r| r.get(0))?;
+        let replaced = old.as_deref().map(|o| o != key).unwrap_or(false);
+        if replaced {
+            self.conn.execute(
+                "UPDATE files SET quick_hash=NULL,quick_is_full=0,full_hash=NULL,hash_gen=NULL,width=NULL,height=NULL,dhash=NULL,ahash=NULL,sig=NULL WHERE id=?1",
+                params![id],
+            )?;
+        }
+        self.conn.execute("UPDATE files SET file_key=?1,nlink=?2 WHERE id=?3", params![key, nlink, id])?;
+        Ok(replaced)
+    }
+
+    pub fn identity_workload(&self, gen: i64) -> Result<(u64, u64)> {
+        let (n, b): (i64, Option<i64>) = self.conn.query_row(
+            "SELECT COUNT(*), SUM(size) FROM files WHERE seen_gen=?1 AND file_key IS NULL AND size IN
+             (SELECT size FROM files WHERE seen_gen=?1 GROUP BY size HAVING COUNT(*)>1)",
+            params![gen],
+            |r| Ok((r.get(0)?, r.get(1)?)),
+        )?;
+        Ok((n as u64, b.unwrap_or(0) as u64))
+    }
+
+    pub fn rows_needing_quick(&self, gen: i64, after: i64, limit: usize) -> Result<Vec<FileRow>> {
+        self.rows(
+            &format!(
+                "SELECT {SELECT_ROW} FROM files WHERE seen_gen=?1 AND id>?2 AND quick_hash IS NULL AND size IN
+                 (SELECT size FROM files WHERE seen_gen=?1 GROUP BY size HAVING COUNT(DISTINCT {PHYS})>1) ORDER BY id LIMIT ?3"
+            ),
+            params![gen, after, limit as i64],
+        )
+    }
+
+    /// Count of candidate rows still needing a quick hash (progress totals) and their byte total.
+    pub fn quick_workload(&self, gen: i64) -> Result<(u64, u64)> {
+        let (n, b): (i64, Option<i64>) = self.conn.query_row(
+            &format!(
+                "SELECT COUNT(*), SUM(size) FROM files WHERE seen_gen=?1 AND quick_hash IS NULL AND size IN
+                 (SELECT size FROM files WHERE seen_gen=?1 GROUP BY size HAVING COUNT(DISTINCT {PHYS})>1)"
+            ),
+            params![gen],
+            |r| Ok((r.get(0)?, r.get(1)?)),
+        )?;
+        Ok((n as u64, b.unwrap_or(0) as u64))
+    }
+
+    /// Store a quick hash for a physical file: every path (hard link) sharing the identity gets it.
+    pub fn set_quick(&self, row: &FileRow, gen: i64, hash: &Hash32, is_full: bool) -> Result<()> {
+        let fh: Option<&[u8]> = if is_full { Some(&hash[..]) } else { None };
+        if let Some(k) = &row.file_key {
+            self.conn
+                .prepare_cached(
+                    "UPDATE files SET quick_hash=?1, quick_is_full=?2, full_hash=COALESCE(?3, full_hash), hash_gen=?4 WHERE file_key=?5 AND size=?6 AND seen_gen=?4",
+                )?
+                .execute(params![&hash[..], is_full as i64, fh, gen, k, row.size as i64])?;
+        } else {
+            self.conn
+                .prepare_cached("UPDATE files SET quick_hash=?1, quick_is_full=?2, full_hash=COALESCE(?3, full_hash), hash_gen=?4 WHERE id=?5 AND seen_gen=?4")?
+                .execute(params![&hash[..], is_full as i64, fh, gen, row.id])?;
+        }
+        Ok(())
+    }
+
+    pub fn rows_needing_full(&self, gen: i64, after: i64, limit: usize) -> Result<Vec<FileRow>> {
+        self.rows(
+            &format!(
+                "SELECT {SELECT_ROW} FROM files f WHERE seen_gen=?1 AND id>?2 AND full_hash IS NULL AND quick_hash IS NOT NULL AND EXISTS
+                 (SELECT 1 FROM files g WHERE g.seen_gen=?1 AND g.size=f.size AND g.quick_hash=f.quick_hash
+                  AND COALESCE(g.file_key,'path:'||g.path_key) <> COALESCE(f.file_key,'path:'||f.path_key)) ORDER BY id LIMIT ?3"
+            ),
+            params![gen, after, limit as i64],
+        )
+    }
+
+    pub fn full_workload(&self, gen: i64) -> Result<(u64, u64)> {
+        let (n, b): (i64, Option<i64>) = self.conn.query_row(
+            "SELECT COUNT(*), SUM(size) FROM files f WHERE seen_gen=?1 AND full_hash IS NULL AND quick_hash IS NOT NULL AND EXISTS
+             (SELECT 1 FROM files g WHERE g.seen_gen=?1 AND g.size=f.size AND g.quick_hash=f.quick_hash
+              AND COALESCE(g.file_key,'path:'||g.path_key) <> COALESCE(f.file_key,'path:'||f.path_key))",
+            params![gen],
+            |r| Ok((r.get(0)?, r.get(1)?)),
+        )?;
+        Ok((n as u64, b.unwrap_or(0) as u64))
+    }
+
+    pub fn set_full(&self, row: &FileRow, gen: i64, hash: &Hash32) -> Result<()> {
+        if let Some(k) = &row.file_key {
+            self.conn
+                .prepare_cached("UPDATE files SET full_hash=?1, hash_gen=?2 WHERE file_key=?3 AND size=?4 AND seen_gen=?2")?
+                .execute(params![&hash[..], gen, k, row.size as i64])?;
+        } else {
+            self.conn.prepare_cached("UPDATE files SET full_hash=?1, hash_gen=?2 WHERE id=?3")?.execute(params![&hash[..], gen, row.id])?;
+        }
+        Ok(())
+    }
+
+    pub fn invalidate_hashes(&self, id: i64) -> Result<()> {
+        self.conn.execute("UPDATE files SET quick_hash=NULL,quick_is_full=0,full_hash=NULL,hash_gen=NULL WHERE id=?1", params![id])?;
+        Ok(())
+    }
+
+    /// (size, full_hash) classes with at least two DISTINCT physical files.
+    pub fn exact_classes(&self, gen: i64) -> Result<Vec<(u64, Hash32)>> {
+        let mut st = self.conn.prepare(&format!(
+            "SELECT size, full_hash FROM files WHERE seen_gen=?1 AND full_hash IS NOT NULL
+             GROUP BY size, full_hash HAVING COUNT(DISTINCT {PHYS})>1 ORDER BY size DESC"
+        ))?;
+        let v = st
+            .query_map(params![gen], |r| Ok((r.get::<_, i64>(0)? as u64, blob32(r.get(1)?))))?
+            .filter_map(|x| x.ok().and_then(|(s, h)| h.map(|h| (s, h))))
+            .collect();
+        Ok(v)
+    }
+
+    pub fn class_rows(&self, gen: i64, size: u64, hash: &Hash32) -> Result<Vec<FileRow>> {
+        self.rows(
+            &format!("SELECT {SELECT_ROW} FROM files WHERE seen_gen=?1 AND size=?2 AND full_hash=?3 ORDER BY path_key"),
+            params![gen, size as i64, &hash[..]],
+        )
+    }
+
+    /// Was this class's hash computed from file contents in this very generation (vs. carried from cache)?
+    pub fn class_all_fresh(&self, gen: i64, size: u64, hash: &Hash32) -> Result<bool> {
+        let n: i64 = self.conn.query_row(
+            "SELECT COUNT(*) FROM files WHERE seen_gen=?1 AND size=?2 AND full_hash=?3 AND COALESCE(hash_gen,-1)<>?1",
+            params![gen, size as i64, &hash[..]],
+            |r| r.get(0),
+        )?;
+        Ok(n == 0)
+    }
+
+    // ---------- image analysis ----------
+    pub fn rows_needing_image(&self, gen: i64, after: i64, limit: usize) -> Result<Vec<FileRow>> {
+        self.rows(
+            &format!("SELECT {SELECT_ROW} FROM files WHERE seen_gen=?1 AND id>?2 AND dhash IS NULL AND decode_error IS NULL ORDER BY id LIMIT ?3"),
+            params![gen, after, limit as i64],
+        )
+    }
+
+    pub fn image_workload(&self, gen: i64) -> Result<(u64, u64)> {
+        let (n, b): (i64, Option<i64>) = self.conn.query_row(
+            "SELECT COUNT(*), SUM(size) FROM files WHERE seen_gen=?1 AND dhash IS NULL AND decode_error IS NULL",
+            params![gen],
+            |r| Ok((r.get(0)?, r.get(1)?)),
+        )?;
+        Ok((n as u64, b.unwrap_or(0) as u64))
+    }
+
+    pub fn set_image_info(&self, id: i64, info: &ImageInfo) -> Result<()> {
+        let mut dh = Vec::with_capacity(32);
+        for h in info.dhash {
+            dh.extend_from_slice(&h.to_le_bytes());
+        }
+        self.conn.execute(
+            "UPDATE files SET width=?1,height=?2,dhash=?3,ahash=?4,sig=?5,decode_error=NULL WHERE id=?6",
+            params![info.width, info.height, dh, info.ahash.to_le_bytes().to_vec(), info.sig, id],
+        )?;
+        Ok(())
+    }
+
+    pub fn set_decode_error(&self, id: i64, msg: &str) -> Result<()> {
+        self.conn.execute("UPDATE files SET decode_error=?1 WHERE id=?2", params![msg, id])?;
+        Ok(())
+    }
+
+    /// Hashes for similarity: one representative per exact-content class, all others skipped.
+    pub fn similarity_inputs(&self, gen: i64) -> Result<Vec<(i64, [u64; 4], Vec<u8>)>> {
+        let mut st = self.conn.prepare(
+            "SELECT id, dhash, sig FROM files WHERE seen_gen=?1 AND dhash IS NOT NULL AND
+             (full_hash IS NULL OR id IN (SELECT MIN(id) FROM files WHERE seen_gen=?1 AND full_hash IS NOT NULL GROUP BY full_hash))",
+        )?;
+        let v = st
+            .query_map(params![gen], |r| {
+                let b: Vec<u8> = r.get(1)?;
+                let mut h = [0u64; 4];
+                for (i, c) in b.chunks_exact(8).take(4).enumerate() {
+                    h[i] = u64::from_le_bytes(c.try_into().unwrap());
+                }
+                Ok((r.get(0)?, h, r.get(2)?))
+            })?
+            .collect::<std::result::Result<Vec<_>, _>>()?;
+        Ok(v)
+    }
+
+    pub fn file_by_id(&self, id: i64) -> Result<Option<FileRow>> {
+        let v = self.rows(&format!("SELECT {SELECT_ROW} FROM files WHERE id=?1"), params![id])?;
+        Ok(v.into_iter().next())
+    }
+
+    pub fn remove_path(&self, path: &Path) -> Result<()> {
+        self.conn.execute("DELETE FROM files WHERE path_key=?1", params![path_key(path)])?;
+        Ok(())
+    }
+
+    pub fn set_selected(&self, ids: &[i64], selected: bool) -> Result<()> {
+        let mut st = self.conn.prepare_cached("UPDATE files SET selected=?1 WHERE id=?2")?;
+        for id in ids {
+            st.execute(params![selected as i64, id])?;
+        }
+        Ok(())
+    }
+
+    pub fn clear_selection(&self) -> Result<()> {
+        self.conn.execute("UPDATE files SET selected=0 WHERE selected<>0", [])?;
+        Ok(())
+    }
+
+    // ---------- settings, tasks, history ----------
+    pub fn get_setting(&self, key: &str) -> Result<Option<String>> {
+        Ok(self.conn.query_row("SELECT value FROM settings WHERE key=?1", params![key], |r| r.get(0)).optional()?)
+    }
+    pub fn set_setting(&self, key: &str, value: &str) -> Result<()> {
+        self.conn.execute("INSERT INTO settings(key,value) VALUES(?1,?2) ON CONFLICT(key) DO UPDATE SET value=excluded.value", params![key, value])?;
+        Ok(())
+    }
+
+    pub fn save_task(&self, name: &str, json: &str) -> Result<()> {
+        self.conn.execute(
+            "INSERT INTO tasks(name,config_json,updated_at) VALUES(?1,?2,strftime('%s','now')) ON CONFLICT(name) DO UPDATE SET config_json=excluded.config_json, updated_at=excluded.updated_at",
+            params![name, json],
+        )?;
+        Ok(())
+    }
+    pub fn list_tasks(&self) -> Result<Vec<(String, String)>> {
+        let mut st = self.conn.prepare("SELECT name, config_json FROM tasks ORDER BY name")?;
+        let v = st.query_map([], |r| Ok((r.get(0)?, r.get(1)?)))?.collect::<std::result::Result<Vec<_>, _>>()?;
+        Ok(v)
+    }
+    pub fn delete_task(&self, name: &str) -> Result<()> {
+        self.conn.execute("DELETE FROM tasks WHERE name=?1", params![name])?;
+        Ok(())
+    }
+
+    pub fn add_history(&self, action: &str, requested: i64, succeeded: i64, failed: i64, destination: Option<&str>, detail: &str) -> Result<()> {
+        self.conn.execute(
+            "INSERT INTO history(ts,action,requested,succeeded,failed,destination,detail) VALUES(strftime('%s','now'),?1,?2,?3,?4,?5,?6)",
+            params![action, requested, succeeded, failed, destination, detail],
+        )?;
+        self.conn.execute("DELETE FROM history WHERE id NOT IN (SELECT id FROM history ORDER BY id DESC LIMIT 1000)", [])?;
+        Ok(())
+    }
+    pub fn list_history(&self, limit: usize) -> Result<Vec<HistoryEntry>> {
+        let mut st = self.conn.prepare("SELECT id,ts,action,requested,succeeded,failed,destination,detail FROM history ORDER BY id DESC LIMIT ?1")?;
+        let v = st
+            .query_map(params![limit as i64], |r| {
+                Ok(HistoryEntry { id: r.get(0)?, ts: r.get(1)?, action: r.get(2)?, requested: r.get(3)?, succeeded: r.get(4)?, failed: r.get(5)?, destination: r.get(6)?, detail: r.get(7)? })
+            })?
+            .collect::<std::result::Result<Vec<_>, _>>()?;
+        Ok(v)
+    }
+    pub fn delete_history(&self, id: i64) -> Result<()> {
+        self.conn.execute("DELETE FROM history WHERE id=?1", params![id])?;
+        Ok(())
+    }
+    pub fn clear_history(&self) -> Result<()> {
+        self.conn.execute("DELETE FROM history", [])?;
+        Ok(())
+    }
+
+    pub fn file_count(&self) -> Result<u64> {
+        Ok(self.conn.query_row("SELECT COUNT(*) FROM files", [], |r| r.get::<_, i64>(0))? as u64)
+    }
+}

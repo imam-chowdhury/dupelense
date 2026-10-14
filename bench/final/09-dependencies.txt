@@ -1,0 +1,22 @@
+﻿Imported DLLs of dist\DupeLens\dupelens.exe (dumpbin /dependents); all are Windows system DLLs; no VCRUNTIME/UCRT DLL (static CRT).
+kernel32.dll
+oleaut32.dll
+user32.dll
+uiautomationcore.dll
+combase.dll
+dwrite.dll
+gdi32.dll
+ole32.dll
+dwmapi.dll
+comctl32.dll
+shell32.dll
+ntdll.dll
+shlwapi.dll
+api-ms-win-core-winrt-error-l1-1-0.dll
+advapi32.dll
+uxtheme.dll
+api-ms-win-core-synch-l1-2-0.dll
+bcryptprimitives.dll
+KERNEL32.dll
+USER32.dll
+imm32.dll

@@ -1,0 +1,10 @@
+images=300, avg 57 KiB, 800x600 (first)
+full decode (image crate)      : 1.69 ms/img
+resize_exact 32x32 Triangle    : 1.68 ms/img
+thumbnail_exact 32x32          : 0.44 ms/img
+gray32 (current path)          : 0.45 ms/img
+signature_from_gray (4 rot)    : 0.013 ms/img
+jpeg-decoder scaled (>=64px)   : 1.23 ms/img (decode only)
+thumbnail_rgba 112 px (UI row)  : 2.49 ms/img (scaled JPEG decode, file read included)
+thumbnail_rgba 480 px (preview) : 9.54 ms/img
+(sink 854013081)

@@ -1,0 +1,6 @@
+﻿Host: 12th Gen Intel(R) Core(TM) i7-12700K, 55.8 GiB RAM, Microsoft Windows 11 Enterprise 10.0.26200
+Rust: rustc 1.99.0 (b940084d7 2026-09-28)
+cargo: cargo 1.99.0 (5f94df478 2026-08-27)
+Started: 2026-10-14T01:59:16.5820766+06:00
+Finished: 2026-10-14T02:15:30.6572418+06:00
+Scan benchmarks re-run on a quiet system: 2026-10-14T02:18:32.2745232+06:00

@@ -1,0 +1,19 @@
+﻿In-app handler time for user actions (synthetic lists; UI Automation drives the real app). Handler time excludes the compositor, but Slint's software renderer paints on the same thread; see scroll-matrix for loop stalls.
+--- 1000 groups (4000 rows), 8 repetitions: in-app callback time (ms) ---
+callback_apply_rule_ms         median    0.901  p95    1.125  max    1.125  n=9
+callback_clear_selection_ms    median    0.403  p95    0.549  max    0.549  n=9
+callback_review_ms             median    1.491  p95    1.551  max    1.551  n=8
+callback_row_toggled_ms        median    0.279  p95    0.492  max    0.492  n=16
+callback_page_changed_ms       median    0.002  p95    0.065  max    0.065  n=4
+--- 10000 groups (40000 rows), 6 repetitions: in-app callback time (ms) ---
+callback_apply_rule_ms         median    5.974  p95    6.677  max    6.677  n=7
+callback_clear_selection_ms    median    0.966  p95    1.100  max    1.100  n=7
+callback_review_ms             median    9.527  p95   10.335  max   10.335  n=6
+callback_row_toggled_ms        median    0.352  p95    0.827  max    0.827  n=12
+callback_page_changed_ms       median    0.002  p95    0.068  max    0.068  n=4
+--- 100000 groups (400000 rows), 5 repetitions: in-app callback time (ms) ---
+callback_apply_rule_ms         median   70.136  p95  114.547  max  114.547  n=6
+callback_clear_selection_ms    median   12.059  p95   26.107  max   26.107  n=6
+callback_review_ms             median  134.267  p95  160.239  max  160.239  n=5
+callback_row_toggled_ms        median    5.400  p95   27.415  max   27.415  n=10
+callback_page_changed_ms       median    0.002  p95    0.079  max    0.079  n=4

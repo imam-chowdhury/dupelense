@@ -1,0 +1,104 @@
+# Performance report
+
+All numbers are from release builds of the shipped binary (`dist\DupeLens\dupelens.exe`, static CRT), measured by the
+scripts in `tools\` with raw output in `bench\final\`. "Median (min-max, n)" is reported where repeated.
+
+## Test conditions
+
+* **Hardware/OS**: Intel Core i7-12700K (12 cores / 20 threads), 55.8 GiB RAM, Windows 11 Enterprise 10.0.26200, 100 % display scaling.
+* **Storage**: C: Samsung SSD 980 500 GB (NVMe) - SSD tests; D: Toshiba DT01ACA100 1 TB (HDD) - HDD tests.
+* **Background load**: ordinary desktop apps were running (browsers, Teams, ...): about 16-20 % CPU before every run. No exclusive machine.
+* **Dataset** (`fixture-gen bench ..\bench\data\ssd-10k 10000 20 10 42`, deterministic): 10,000 JPEG files, 563,151,107 bytes,
+  800x600 (q85; variants q55-74): 7,000 unique + 2,000 byte-identical copies (20 %) + 1,000 re-encoded
+  variants (10 %); independent SHA-256 check (Python `hashlib`) = 1,260 exact groups / 3,277 files, equal to the engine's result. Same bytes copied to the HDD.
+* **File cache**: the dataset was written earlier, so the OS file cache is **warm**. A cold-disk scan could not be forced
+  without elevation, so *cold-cache scan speed is not reported*. (One HDD run that happened to be cold-ish took 4.3 s
+  with the earlier build; it is an uncontrolled sample.)
+* "Cold launch" below = first launch of a newly written executable (no warm file cache for that file); a true cold boot was not tested.
+* There is **no comparison with PictureEcho's speed**: the original was not run in isolation, so no superiority claim is made.
+
+## Target table
+
+| Metric | Target | Measured result | Test conditions | Pass / gap | Next action |
+|---|---|---|---|---|---|
+| Cold launch to usable window | <= 2 s | **1.45 s** (single sample: first launch of the new exe) | Process.Start -> first visible titled window | Pass (n=1, weak evidence) | Measure after a reboot |
+| Warm launch to usable window | <= 2 s | **141 ms** median (125-170, n=6); window shown in-process after ~30 ms | same | Pass | - |
+| Previous session restored | - | results back ~125-140 ms after start (1,260 + 769 groups) | trace `restored_results` | informational | - |
+| Idle private bytes (after settling) | <= 100 MiB | **8.5 MiB** (empty); **11.4 MiB** with 2,029 groups restored; working set 27.5 / 30.5 MiB | 10 s settle, 1 process | Pass | - |
+| Peak private bytes during a 10k-file scan | (bounded) | **25.9 MiB** exact (WS 44.8); **34.5 MiB** with similarity (WS 53) | app with window, 50 ms sampling | Pass | - |
+| Result list with 100,000 groups (400,000 rows) | (bounded) | **83 MiB** private, 100 MiB WS (peak) | synthetic list, lazily generated rows | Pass for private bytes; WS borderline | cache fewer bytes per file (~245 B/file today) |
+| Idle CPU | near zero | **0.00 %** (0 - 0.05 % over 5 s, 12 samples) | event-driven; no repaint/poll timers | Pass | - |
+| Ordinary UI interaction latency p95 | <= 100 ms | handler time p95: 1.0 ms (apply rule), 1.6 ms (review plan) at 1,000 groups; 5.8 / 10.4 ms at 10,000 groups | UI Automation drives the real app, in-app timers | Pass for ordinary sizes | - |
+| Same at the extreme | <= 100 ms | 100,000 groups (300,000 files): apply rule p95 **107 ms**, review plan p95 **128 ms** | same | **Gap** (extreme size only) | build the plan off the UI thread |
+| UI event-loop latency during a scan | p95 <= 100 ms | 10 ms timer: p95 10.6-11.0 ms, max <= 11.8 ms over every app-level scan | in-app timer | Pass | - |
+| UI event-loop latency while scrolling 400,000 rows | p95 <= 100 ms | p95 11.1 ms, p99 11.9 ms, max 14.4 ms | programmatic scroll 3,600 px/s, 8 s | Pass (loop stalls; not a pixel-latency capture) | - |
+| Cancel acknowledged by UI | <= 200 ms | **0.04-0.06 ms** (n=7) | cancel requested 1.5 s into a similarity scan | Pass | - |
+| Background work stops | <= 2 s | **22-28 ms** after the click (n=7) | same | Pass | report any non-interruptible OS call if seen (none observed) |
+| Portable package | <= 50 MiB | **9.8 MiB** zip; 19.1 MiB unpacked (exe 16.7 MiB) | excl. nothing (demo files 2.4 MiB included) | Pass | - |
+| External runtime | none desired | none: 21 imported DLLs, all Windows system DLLs, static CRT (`bench\final\09-dependencies.txt`) | dumpbin | Pass | - |
+
+## Scan benchmarks (10,000 files, 563 MB; warm cache; median (min-max), n=5)
+
+| Case | First scan | Cached rescan (nothing changed) |
+|---|---|---|
+| Engine, SSD, exact only (4 reader threads) | **0.882 s** (0.860-0.907) | **0.282 s** (0.275-0.298) |
+| Engine, SSD, exact + similar (rotation invariant) | **4.93 s** (4.88-4.96) | **0.521 s** (0.514-0.523) |
+| Engine, HDD, exact only, auto = 1 reader thread | 1.58 s (1.52-1.64) | 0.540 s (0.497-0.557) |
+| Engine, HDD, exact only, forced 4 threads | 0.606 s (0.595-0.634) | 0.239 s (0.235-0.251) |
+| App (with UI window), SSD, exact | 0.908 s (0.897-0.910) | - |
+| App, SSD, exact + similar | 5.05 s (4.93-5.30, n=4; a 5th run reused a leftover index = 0.53 s and is excluded) | - |
+| App, HDD, exact | 1.61 s (1.57-1.73) | - |
+
+Notes:
+* The "cached rescan" still byte-compares every exact group (so it reports *verified* groups). Skipping that step would
+  be faster but would label groups as `HashOnly`.
+* Exact detection phases (first scan): enumerate 0.11 s, reconcile 0.08 s, identify 0.11 s, partial hash 0.39 s, full hash 0.08 s,
+  verify 0.10 s. Similarity adds ~4 s: image decode+signature is CPU-bound (10 worker threads), matching 18 ms.
+* Scan **speed is not promised** per file; it depends on file sizes, storage, codecs and mode.
+* With the HDD warm cache, 4 threads were 2.6x faster than the 1-thread auto policy. Cold-disk behaviour, where seeks matter,
+  is unmeasured; the 1-thread HDD default is a gentleness choice (D-013) and can be changed in Settings.
+
+## Without / with thumbnail generation
+
+A scan never generates thumbnails (similarity uses its own scaled decode). Thumbnails are produced on demand for visible
+rows only (2 workers, 400-entry cache): **2.5 ms** per 112 px row thumbnail and **9.5 ms** per 480 px preview image per
+image (single thread, 57 KiB / 800x600 JPEGs, file read included; `bench\final\08-decode-microbench.txt`). The app-level exact
+scan (0.91 s) already includes rendering of the first visible rows' thumbnails after the scan; there is no scan mode
+that decodes images for exact detection.
+
+## Similarity quality (labelled, independent truth)
+
+10,000 files, 2,000 base pictures, 1,000 re-encoded variants (q55-74) and 2,000 exact copies; truth from the
+generator's manifest only; pair-level on content classes (`bench\final\03-similarity-quality.txt`):
+
+| Threshold (max Hamming) | Precision | Recall |
+|---|---|---|
+| 4 | 1.0000 | 0.9509 |
+| **6 (default)** | **0.9975** | **0.9620** |
+| 8 | 0.9894 | 0.9636 |
+| 10 | 0.8037 | 0.9660 |
+
+Small labelled fixture (58 truth pairs: re-encode, resize, rotate 90/270, metadata-only, brightness, PNG/BMP/TIFF/GIF/WebP
+copies): precision 1.000, recall 1.000. Rotation invariance changes nothing on the bench set (it has no rotated files);
+the fixture covers rotation.
+
+## Optimisations (each measured before and after)
+
+| Change | Before | After |
+|---|---|---|
+| Composite SQLite indexes (planner used a single-column index and scanned all rows per lookup) | first scan 6.2 s, cached 1.8 s | 0.88 s, 0.28 s |
+| JPEG scaled DCT decode + `thumbnail_exact` for signatures | similarity scan 8.1 s | 4.9 s |
+| Static CRT | needs VC++ redistributable | none; no measurable speed change (A/B on an idle system) |
+
+## Process-tree totals
+
+DupeLens is a single process (no child processes, no WebView). PictureEcho (passive observation of the user's own
+already-running instance, idle, unknown state, one sample): 7 processes, 420 MiB private, 374 MiB working set, 0 % CPU
+(`bench\original-passive-observation.csv`). This is context, not a controlled comparison.
+
+## Reproduce
+
+`tools\run-final-benchmarks.ps1` (everything), or the individual scripts `bench-engine.ps1`, `bench-app.ps1`,
+`measure-proc.ps1`, `bench-scroll.ps1`, `bench-interact.ps1`. Results of the first complete run overlapped with antivirus
+scanning of fresh test binaries and were slower (SSD exact first scan 1.38 s); the scan stages were re-run on a quiet
+system and those numbers are the ones above.

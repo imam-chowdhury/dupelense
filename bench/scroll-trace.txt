@@ -1,0 +1,6 @@
+﻿
+33.2	synthetic_groups	1000
+36.5	window_shown_ms	36.4
+37.2	first_event_loop_turn_ms	
+9540.6	scroll_loop_interval_ms_p50_p95_p99_max	10.29 11.04 11.45 11.93 n=776 final_scroll_y=-29340
+9541.3	exit	

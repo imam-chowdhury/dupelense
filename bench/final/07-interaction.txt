@@ -1,0 +1,19 @@
+﻿
+--- 1000 groups (4000 rows), 8 repetitions: in-app callback time (ms) ---
+callback_apply_rule_ms         median    0.906  p95    0.993  max    0.993  n=9
+callback_clear_selection_ms    median    0.396  p95    0.518  max    0.518  n=9
+callback_review_ms             median    1.477  p95    1.623  max    1.623  n=8
+callback_row_toggled_ms        median    0.309  p95    0.400  max    0.400  n=16
+callback_page_changed_ms       median    0.002  p95    0.086  max    0.086  n=4
+--- 10000 groups (40000 rows), 6 repetitions: in-app callback time (ms) ---
+callback_apply_rule_ms         median    5.525  p95    5.769  max    5.769  n=7
+callback_clear_selection_ms    median    0.971  p95    1.118  max    1.118  n=7
+callback_review_ms             median    8.819  p95   10.384  max   10.384  n=6
+callback_row_toggled_ms        median    0.291  p95    0.857  max    0.857  n=12
+callback_page_changed_ms       median    0.002  p95    0.080  max    0.080  n=4
+--- 100000 groups (400000 rows), 5 repetitions: in-app callback time (ms) ---
+callback_apply_rule_ms         median   73.576  p95  107.281  max  107.281  n=6
+callback_clear_selection_ms    median   14.306  p95   18.159  max   18.159  n=6
+callback_review_ms             median  113.166  p95  127.963  max  127.963  n=5
+callback_row_toggled_ms        median    4.834  p95   22.814  max   22.814  n=10
+callback_page_changed_ms       median    0.003  p95    0.070  max    0.070  n=4

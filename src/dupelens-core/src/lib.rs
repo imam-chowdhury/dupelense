@@ -1,0 +1,21 @@
+//! DupeLens scan engine: exact + similar image duplicate detection, independent of any UI.
+
+pub mod actions;
+pub mod error;
+pub mod hashing;
+pub mod identity;
+pub mod imaging;
+pub mod import;
+pub mod photo;
+pub mod scan;
+pub mod select;
+pub mod similar;
+pub mod storage;
+pub mod store;
+pub mod thumbs;
+pub mod tidy;
+pub mod types;
+pub mod walk;
+
+pub use error::{Error, Result};
+pub use types::*;

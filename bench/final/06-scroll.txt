@@ -1,0 +1,7 @@
+﻿
+run 1: groups=100000 rows=400000 peak private 82.8 MiB, peak WS 99.8 MiB, 16ms-scroll loop intervals p50/p95/p99/max = 10.36 11.08 11.46 12.93 n=774 final_scroll_y=-29400
+run 2: groups=100000 rows=400000 peak private 83.0 MiB, peak WS 100.1 MiB, 16ms-scroll loop intervals p50/p95/p99/max = 10.36 11.15 11.86 14.44 n=772 final_scroll_y=-29340
+run 3: groups=100000 rows=400000 peak private 82.8 MiB, peak WS 99.8 MiB, 16ms-scroll loop intervals p50/p95/p99/max = 10.31 11.07 11.45 12.22 n=775 final_scroll_y=-29340
+run 1: groups=1000 rows=4000 peak private 10.4 MiB, peak WS 30.1 MiB, 16ms-scroll loop intervals p50/p95/p99/max = 10.35 11.06 11.69 12.11 n=774 final_scroll_y=-29340
+run 2: groups=1000 rows=4000 peak private 10.4 MiB, peak WS 30.2 MiB, 16ms-scroll loop intervals p50/p95/p99/max = 10.31 11.06 11.32 12.09 n=776 final_scroll_y=-29340
+run 3: groups=1000 rows=4000 peak private 10.3 MiB, peak WS 30.1 MiB, 16ms-scroll loop intervals p50/p95/p99/max = 10.29 11.04 11.45 11.93 n=776 final_scroll_y=-29340
