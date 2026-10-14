@@ -1,4 +1,4 @@
-# UI Automation helpers: drive and inspect the running app through its accessibility tree.
+﻿# UI Automation helpers: drive and inspect the running app through its accessibility tree.
 Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes
 $script:AE = [System.Windows.Automation.AutomationElement]
 $script:TS = [System.Windows.Automation.TreeScope]
@@ -33,6 +33,7 @@ function Invoke-Uia($root, [string]$Name, [string]$Type = '') {
     if ($e.TryGetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern, [ref]$pat)) { $pat.Invoke(); Start-Sleep -Milliseconds 300; return }
     if ($e.TryGetCurrentPattern([System.Windows.Automation.TogglePattern]::Pattern, [ref]$pat)) { $pat.Toggle(); Start-Sleep -Milliseconds 300; return }
     if ($e.TryGetCurrentPattern([System.Windows.Automation.SelectionItemPattern]::Pattern, [ref]$pat)) { $pat.Select(); Start-Sleep -Milliseconds 300; return }
+    if ($e.TryGetCurrentPattern([System.Windows.Automation.ExpandCollapsePattern]::Pattern, [ref]$pat)) { if ($pat.Current.ExpandCollapseState -eq "Collapsed") { $pat.Expand() } else { $pat.Collapse() }; Start-Sleep -Milliseconds 300; return }
     throw "UIA element '$Name' supports no invoke/toggle/select pattern"
 }
 

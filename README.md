@@ -1,6 +1,8 @@
 ﻿# DupeLens (clean-room replacement for PictureEcho's user-facing workflows)
 
-Install: run `dist\DupeLens-Setup-0.1.1.exe` (see `docs\installation.md`), or unzip `dist\DupeLens-0.1.1-portable.zip` and run `dupelens.exe`. Windows 10/11 x64, no extra runtime.
+A product of [automatebd.xyz](https://automatebd.xyz). Proprietor: Imam Chowdhury ([imamchowdhury.com](https://imamchowdhury.com)).
+
+Install: run `dist\DupeLens-Setup-0.1.2.exe` (see `docs\installation.md`), or unzip `dist\DupeLens-0.1.2-portable.zip` and run `dupelens.exe`. Windows 10/11 x64, no extra runtime.
 
 | Folder | Contents |
 |---|---|

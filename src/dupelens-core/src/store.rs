@@ -265,7 +265,9 @@ impl Store {
 
     /// After a COMPLETE enumeration: transfer cache across proven renames, drop rows no longer present
     /// under the scanned roots. Rows under roots that were not scanned are never touched.
-    pub fn reconcile(&self, gen: i64, roots: &[PathBuf]) -> Result<Reconcile> {
+    /// Files under `roots` not seen in scan `gen` are gone, unless `in_scope` says the scan did not look at them
+    /// (skipped folder, subfolders turned off): those keep their cached data.
+    pub fn reconcile(&self, gen: i64, roots: &[PathBuf], in_scope: impl Fn(&std::path::Path) -> bool) -> Result<Reconcile> {
         let mut missing: Vec<FileRow> = vec![];
         for r in roots {
             let k = path_key(r);
@@ -276,7 +278,10 @@ impl Store {
             ))?;
             let rows = st.query_map(params![gen, lo, hi], map_row)?;
             for row in rows {
-                missing.push(row?);
+                let row = row?;
+                if in_scope(&row.path) {
+                    missing.push(row);
+                }
             }
         }
         let mut rec = Reconcile::default();

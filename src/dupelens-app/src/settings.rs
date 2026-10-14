@@ -6,6 +6,10 @@ use std::path::PathBuf;
 #[serde(default)]
 pub struct AppSettings {
     pub folders: Vec<String>,
+    /// Chosen folders whose subfolders are not scanned.
+    pub shallow: Vec<String>,
+    /// Folders inside chosen folders that the user unticked on the Scan page.
+    pub skip: Vec<String>,
     pub excluded: Vec<String>,
     pub extensions: Vec<String>,
     pub similar_on: bool,
@@ -23,6 +27,8 @@ impl Default for AppSettings {
     fn default() -> Self {
         Self {
             folders: vec![],
+            shallow: vec![],
+            skip: vec![],
             excluded: default_excluded().iter().map(|p| p.to_string_lossy().to_string()).collect(),
             extensions: default_extensions(),
             similar_on: false,
@@ -47,7 +53,8 @@ impl AppSettings {
         };
         ScanConfig {
             roots: self.folders.iter().map(PathBuf::from).collect(),
-            excluded: self.excluded.iter().map(PathBuf::from).collect(),
+            shallow_roots: self.shallow.iter().map(PathBuf::from).collect(),
+            excluded: self.excluded.iter().chain(&self.skip).map(PathBuf::from).collect(),
             extensions: self.extensions.clone(),
             follow_links: self.follow_links,
             io_threads: io,

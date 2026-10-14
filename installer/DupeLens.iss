@@ -1,6 +1,6 @@
 ; DupeLens installer (Inno Setup 6). Build with tools\build-installer.ps1, which passes the version and paths.
 #ifndef MyVersion
-  #define MyVersion "0.1.1"
+  #define MyVersion "0.1.2"
 #endif
 #ifndef StageDir
   #define StageDir "..\dist\DupeLens-" + MyVersion
@@ -17,12 +17,16 @@ AppId={{6F2C8E3A-5B1D-4C77-9E0A-D0FE1E5B2A41}
 AppName={#MyAppName}
 AppVersion={#MyVersion}
 AppVerName={#MyAppName} {#MyVersion}
-AppPublisher=DupeLens contributors
+AppPublisher=automatebd.xyz
+AppPublisherURL=https://automatebd.xyz
+AppSupportURL=https://imamchowdhury.com
+AppCopyright=Copyright (C) 2026 Imam Chowdhury
 AppComments=Find exact duplicate and look-alike photos and remove the extras safely
 VersionInfoVersion={#MyVersion}.0
 VersionInfoProductName={#MyAppName}
 VersionInfoDescription={#MyAppName} Setup
-VersionInfoCompany=DupeLens contributors
+VersionInfoCompany=automatebd.xyz
+VersionInfoCopyright=Copyright (C) 2026 Imam Chowdhury
 ; Per-user by default (no administrator rights). The user may choose "for all users" in the first dialog.
 PrivilegesRequired=lowest
 PrivilegesRequiredOverridesAllowed=dialog

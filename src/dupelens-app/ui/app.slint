@@ -24,6 +24,21 @@ export struct SimpleRow { a: string, b: string, c: string }
 
 export struct HistoryRow { title: string, sub: string, note: string, held: string }
 
+// kind: 0 chosen folder, 1 folder inside it, 2 message line
+export struct FolderRow {
+    kind: int,
+    root: int,
+    label: string,
+    path: string,
+    depth: int,
+    expandable: bool,
+    expanded: bool,
+    checked: bool,
+    enabled: bool,
+    note: string,
+    subfolders: bool,
+}
+
 component NavItem inherits Rectangle {
     in property <string> label;
     in property <string> count;
@@ -59,7 +74,9 @@ component NavItem inherits Rectangle {
 component Tick inherits Rectangle {
     in property <bool> checked;
     in property <string> label;
+    in property <bool> enabled: true;
     callback toggled(bool);
+    opacity: root.enabled ? 1 : 0.45;
     width: 22px;
     height: 22px;
     border-radius: 4px;
@@ -69,8 +86,10 @@ component Tick inherits Rectangle {
     accessible-role: checkbox;
     accessible-checked: root.checked;
     accessible-label: root.label;
-    accessible-action-default => { root.toggled(!root.checked); }
+    accessible-enabled: root.enabled;
+    accessible-action-default => { if (root.enabled) { root.toggled(!root.checked); } }
     tick-fs := FocusScope {
+        enabled: root.enabled;
         key-pressed(e) => {
             if (e.text == " ") {
                 root.toggled(!root.checked);
@@ -98,7 +117,124 @@ component Tick inherits Rectangle {
         stroke-width: 2.4px;
         visible: root.checked;
     }
-    TouchArea { clicked => { tick-fs.focus(); root.toggled(!root.checked); } }
+    TouchArea { enabled: root.enabled; clicked => { tick-fs.focus(); root.toggled(!root.checked); } }
+}
+
+// Open/close arrow of a folder line.
+component Disclosure inherits Rectangle {
+    in property <bool> open;
+    in property <string> label;
+    callback clicked();
+    width: 24px;
+    height: 24px;
+    border-radius: 4px;
+    background: dta.has-hover ? Palette.border : transparent;
+    accessible-role: button;
+    accessible-label: (root.open ? "Hide folders inside " : "Show folders inside ") + root.label;
+    accessible-expandable: true;
+    accessible-expanded: root.open;
+    accessible-action-default => { root.clicked(); }
+    accessible-action-expand => { root.clicked(); }
+    Path {
+        width: 10px;
+        height: 10px;
+        viewbox-width: 10;
+        viewbox-height: 10;
+        commands: root.open ? "M 1 3 L 9 3 L 5 8 Z" : "M 3 1 L 8 5 L 3 9 Z";
+        fill: Palette.foreground;
+    }
+    dta := TouchArea { clicked => { root.clicked(); } }
+}
+
+component FolderRowView inherits Rectangle {
+    in property <FolderRow> data;
+    in property <bool> busy;
+    callback expand();
+    callback check(bool);
+    callback subfolders(bool);
+    callback remove();
+    height: root.data.kind == 0 ? 48px : 32px;
+    HorizontalLayout {
+        padding-left: root.data.depth * 26px;
+        spacing: 8px;
+        Rectangle {
+            width: 24px;
+            if root.data.expandable: Disclosure {
+                y: (parent.height - self.height) / 2;
+                open: root.data.expanded;
+                label: root.data.label;
+                clicked => { root.expand(); }
+            }
+        }
+        if root.data.kind == 0: VerticalLayout {
+            alignment: center;
+            horizontal-stretch: 1;
+            spacing: 2px;
+            Text { text: root.data.label; font-weight: 600; color: Palette.foreground; overflow: elide; }
+            Text { text: root.data.note; font-size: 12px; color: Palette.foreground; opacity: 0.7; overflow: elide; }
+        }
+        // a stateless tick (not CheckBox): the row data is rebuilt after every change and must always win
+        if root.data.kind == 0: HorizontalLayout {
+            spacing: 6px;
+            Tick {
+                y: (parent.height - self.height) / 2;
+                checked: root.data.subfolders;
+                enabled: !root.busy;
+                label: "Include subfolders of " + root.data.label;
+                toggled(v) => { root.subfolders(v); }
+            }
+            Text {
+                text: "Include subfolders";
+                vertical-alignment: center;
+                color: Palette.foreground;
+                accessible-role: none;
+                TouchArea { enabled: !root.busy; clicked => { root.subfolders(!root.data.subfolders); } }
+            }
+        }
+        if root.data.kind == 0: Button {
+            text: "Remove";
+            enabled: !root.busy;
+            height: 32px;
+            y: (parent.height - self.height) / 2;
+            clicked => { root.remove(); }
+            accessible-label: "Remove folder " + root.data.label;
+        }
+        if root.data.kind == 1: Tick {
+            y: (parent.height - self.height) / 2;
+            checked: root.data.checked;
+            enabled: root.data.enabled && !root.busy;
+            label: "Scan folder " + root.data.label;
+            toggled(v) => { root.check(v); }
+        }
+        if root.data.kind == 1: Text {
+            text: root.data.label;
+            vertical-alignment: center;
+            color: Palette.foreground;
+            opacity: root.data.checked ? 1 : 0.55;
+            overflow: elide;
+            accessible-role: none;
+            TouchArea { enabled: root.data.enabled && !root.busy; clicked => { root.check(!root.data.checked); } }
+        }
+        if root.data.kind == 1: Text {
+            text: root.data.note;
+            vertical-alignment: center;
+            font-size: 12px;
+            color: Palette.foreground;
+            opacity: 0.6;
+            overflow: elide;
+            horizontal-stretch: 1;
+        }
+        if root.data.kind == 2: Text {
+            text: root.data.label;
+            vertical-alignment: center;
+            font-size: 12px;
+            font-italic: true;
+            color: Palette.foreground;
+            opacity: 0.6;
+            overflow: elide;
+            horizontal-stretch: 1;
+        }
+    }
 }
 
 component Card inherits Rectangle {
@@ -505,6 +641,7 @@ export component AppWindow inherits Window {
     in property <string> confirm-text;
     in property <string> confirm-button;
     in property <[string]> excluded;
+    in property <[FolderRow]> folder-rows;
     in-out property <string> extensions-text;
     in-out property <bool> follow-links: false;
     in-out property <bool> verify-bytes: true;
@@ -518,6 +655,9 @@ export component AppWindow inherits Window {
     callback confirm-empty();
     callback add-folder();
     callback remove-folder(int);
+    callback folder-expand(int);
+    callback folder-check(int, bool);
+    callback folder-subfolders(int, bool);
     callback start-scan();
     callback cancel-scan();
     callback starter-task(int);
@@ -554,6 +694,8 @@ export component AppWindow inherits Window {
     callback reset-demo();
     callback open-data-folder();
     callback open-notices();
+    // 0 automatebd.xyz, 1 imamchowdhury.com
+    callback open-website(int);
     callback page-changed(int);
 
     HorizontalLayout {
@@ -603,11 +745,28 @@ export component AppWindow inherits Window {
                                     Button { text: "Add folder…"; clicked => { root.add-folder(); } enabled: !root.busy; }
                                 }
                                 if root.folders.length == 0: Hint { text: "No folders yet. Add the folders that hold your pictures. Folders inside another chosen folder are scanned only once."; }
-                                for f[i] in root.folders: HorizontalLayout {
-                                    spacing: 8px;
-                                    height: 32px;
-                                    Text { text: f; vertical-alignment: center; color: Palette.foreground; overflow: elide; horizontal-stretch: 1; }
-                                    Button { text: "Remove"; enabled: !root.busy; clicked => { root.remove-folder(i); } accessible-label: "Remove folder " + f; }
+                                if root.folders.length > 0: Hint { text: "Open a folder with the arrow to see the folders inside it. Untick a folder to skip it and everything in it."; }
+                                if root.folder-rows.length <= 14: VerticalLayout {
+                                    for f[i] in root.folder-rows: FolderRowView {
+                                        data: f;
+                                        busy: root.busy;
+                                        expand => { root.folder-expand(i); }
+                                        check(v) => { root.folder-check(i, v); }
+                                        subfolders(v) => { root.folder-subfolders(i, v); }
+                                        remove => { root.remove-folder(f.root); }
+                                    }
+                                }
+                                // long lists (a share with hundreds of folders) are virtualised
+                                if root.folder-rows.length > 14: ListView {
+                                    height: 460px;
+                                    for f[i] in root.folder-rows: FolderRowView {
+                                        data: f;
+                                        busy: root.busy;
+                                        expand => { root.folder-expand(i); }
+                                        check(v) => { root.folder-check(i, v); }
+                                        subfolders(v) => { root.folder-subfolders(i, v); }
+                                        remove => { root.remove-folder(f.root); }
+                                    }
                                 }
                             }
                         }
@@ -808,6 +967,29 @@ export component AppWindow inherits Window {
                                 spacing: 8px;
                                 Text { text: "DupeLens " + root.app-version; font-weight: 700; color: Palette.foreground; }
                                 Text { text: "Finds exact duplicate pictures and look-alike pictures, and removes the extras safely."; color: Palette.foreground; wrap: word-wrap; }
+                            }
+                        }
+                        Card {
+                            VerticalLayout {
+                                padding: 14px;
+                                spacing: 8px;
+                                Text { text: "Made by"; font-weight: 700; color: Palette.foreground; }
+                                Text { text: "DupeLens is a product of automatebd.xyz."; color: Palette.foreground; wrap: word-wrap; }
+                                Text { text: "Proprietor: Imam Chowdhury"; color: Palette.foreground; wrap: word-wrap; }
+                                Text { text: "© 2026 Imam Chowdhury. All product names and trademarks belong to their owners."; font-size: 12px; color: Palette.foreground; opacity: 0.7; wrap: word-wrap; }
+                                HorizontalLayout {
+                                    alignment: start;
+                                    spacing: 8px;
+                                    Button { text: "Visit automatebd.xyz"; clicked => { root.open-website(0); } }
+                                    Button { text: "Visit imamchowdhury.com"; clicked => { root.open-website(1); } }
+                                }
+                            }
+                        }
+                        Card {
+                            VerticalLayout {
+                                padding: 14px;
+                                spacing: 8px;
+                                Text { text: "License"; font-weight: 700; color: Palette.foreground; }
                                 Text { text: "DupeLens is original, independently written software released under the MIT License. It is not affiliated with, endorsed by, or derived from PictureEcho or its publisher."; color: Palette.foreground; wrap: word-wrap; }
                                 HorizontalLayout { alignment: start; Button { text: "Open third-party notices"; clicked => { root.open-notices(); } } }
                             }

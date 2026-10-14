@@ -2,6 +2,7 @@
 
 mod demo;
 mod fmt;
+mod folders;
 mod model;
 mod settings;
 
@@ -129,6 +130,8 @@ struct Ctx {
     plan: RefCell<Option<ActionPlan>>,
     after: Cell<After>,
     folders_override: RefCell<Option<Vec<String>>>,
+    folder_tree: RefCell<folders::FolderTree>,
+    folder_rows: RefCell<Vec<folders::FlatRow>>,
     trace: Option<Trace>,
     jitter: RefCell<Vec<f32>>,
     jitter_timer: Timer,
@@ -287,6 +290,7 @@ impl Ctx {
         let ui = self.ui();
         ui.set_folders(strs(&s.folders));
         ui.set_excluded(strs(&s.excluded));
+        self.refresh_folder_rows();
         ui.set_extensions_text(s.extensions.join(" ").into());
         ui.set_similar_on(s.similar_on);
         ui.set_strictness(s.strictness as i32);
@@ -881,6 +885,90 @@ impl Ctx {
         }
     }
 
+    // ----- folder tree on the Scan page -----
+    fn refresh_folder_rows(&self) {
+        let flat = self.folder_tree.borrow_mut().flatten(&self.settings.borrow());
+        if *self.folder_rows.borrow() == flat {
+            return;
+        }
+        let rows: Vec<FolderRow> = flat
+            .iter()
+            .map(|r| FolderRow {
+                kind: r.kind,
+                root: r.root as i32,
+                label: r.label.clone().into(),
+                path: r.path.clone().into(),
+                depth: r.depth,
+                expandable: r.expandable,
+                expanded: r.expanded,
+                checked: r.checked,
+                enabled: r.enabled,
+                note: r.note.clone().into(),
+                subfolders: r.subfolders,
+            })
+            .collect();
+        self.ui().set_folder_rows(ModelRc::new(VecModel::from(rows)));
+        *self.folder_rows.borrow_mut() = flat;
+    }
+
+    fn folder_row(&self, i: i32) -> Option<folders::FlatRow> {
+        self.folder_rows.borrow().get(i as usize).cloned()
+    }
+
+    fn folder_expand(&self, i: i32) {
+        let Some(r) = self.folder_row(i) else { return };
+        if !r.expandable {
+            return;
+        }
+        let open = !r.expanded;
+        let need_list = open && !self.folder_tree.borrow().has_children(&r.path);
+        {
+            let mut t = self.folder_tree.borrow_mut();
+            if open {
+                t.set_expanded(&r.path, true);
+            } else {
+                // closing forgets what was listed, so opening again shows folders created since
+                t.collapse(&r.path);
+            }
+            if need_list {
+                t.set_loading(&r.path);
+            }
+        }
+        self.refresh_folder_rows();
+        if need_list {
+            let weak = self.ui.clone();
+            std::thread::spawn(move || {
+                let res = folders::list_subfolders(Path::new(&r.path));
+                let _ = weak.upgrade_in_event_loop(move |_| {
+                    if let Some(c) = ctx() {
+                        c.folder_tree.borrow_mut().set_children(&r.path, res);
+                        c.refresh_folder_rows();
+                    }
+                });
+            });
+        }
+    }
+
+    fn folder_check(&self, i: i32, include: bool) {
+        let Some(r) = self.folder_row(i) else { return };
+        if r.kind != 1 || !r.enabled {
+            return;
+        }
+        self.settings.borrow_mut().set_included(&r.path, include);
+        self.save_settings();
+        self.refresh_folder_rows();
+    }
+
+    fn folder_subfolders(&self, i: i32, on: bool) {
+        let Some(r) = self.folder_row(i) else { return };
+        if r.kind != 0 {
+            return;
+        }
+        self.settings.borrow_mut().set_subfolders(&r.path, on);
+        self.save_settings();
+        self.refresh_folder_rows();
+    }
+
     // ----- scanning -----
     fn add_folder_path(&self, p: String) {
         {
@@ -1175,8 +1263,16 @@ impl Ctx {
 
     fn find_empty(&self) {
         let ui = self.ui();
-        let roots: Vec<PathBuf> = self.settings.borrow().folders.iter().map(PathBuf::from).collect();
-        let excluded: Vec<PathBuf> = self.settings.borrow().excluded.iter().map(PathBuf::from).collect();
+        let (roots, excluded) = {
+            let s = self.settings.borrow();
+            let roots: Vec<PathBuf> = s.folders.iter().filter(|f| !s.is_shallow(f)).map(PathBuf::from).collect();
+            let excluded: Vec<PathBuf> = s.excluded.iter().chain(&s.skip).map(PathBuf::from).collect();
+            (roots, excluded)
+        };
+        if roots.is_empty() {
+            ui.set_status_text("Empty folders are only looked for in folders scanned with their subfolders.".into());
+            return;
+        }
         ui.set_status_text("Looking for empty folders…".into());
         let weak = self.ui.clone();
         std::thread::spawn(move || {
@@ -1555,6 +1651,8 @@ fn main() {
         plan: RefCell::new(None),
         after: Cell::new(After::Nothing),
         folders_override: RefCell::new(None),
+        folder_tree: RefCell::new(folders::FolderTree::default()),
+        folder_rows: RefCell::new(vec![]),
         trace: Trace::from_env(t0),
         jitter: RefCell::new(vec![]),
         jitter_timer: Timer::default(),
@@ -1760,15 +1858,22 @@ fn wire(ui: &AppWindow, c: &Rc<Ctx>) {
     {
         let c = c.clone();
         ui.on_remove_folder(move |i| {
-            {
-                let mut s = c.settings.borrow_mut();
-                if (i as usize) < s.folders.len() {
-                    s.folders.remove(i as usize);
-                }
-            }
+            c.settings.borrow_mut().remove_folder(i as usize);
             c.save_settings();
             c.push_settings_to_ui();
         });
+    }
+    {
+        let c = c.clone();
+        ui.on_folder_expand(move |i| c.folder_expand(i));
+    }
+    {
+        let c = c.clone();
+        ui.on_folder_check(move |i, v| c.folder_check(i, v));
+    }
+    {
+        let c = c.clone();
+        ui.on_folder_subfolders(move |i, v| c.folder_subfolders(i, v));
     }
     {
         let c = c.clone();
@@ -2038,6 +2143,14 @@ fn wire(ui: &AppWindow, c: &Rc<Ctx>) {
         let c = c.clone();
         ui.on_open_data_folder(move || shell_open(&c.data_dir));
     }
+    ui.on_open_website(|i| {
+        let url = match i {
+            0 => "https://automatebd.xyz",
+            _ => "https://imamchowdhury.com",
+        };
+        // opens the default browser; only these fixed addresses can be opened from the app
+        let _ = std::process::Command::new("rundll32.exe").args(["url.dll,FileProtocolHandler", url]).spawn();
+    });
     ui.on_open_notices(|| {
         if let Some(dir) = std::env::current_exe().ok().and_then(|e| e.parent().map(|p| p.to_path_buf())) {
             shell_open(&dir.join("THIRD_PARTY_NOTICES.txt"));

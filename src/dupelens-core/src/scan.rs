@@ -298,7 +298,7 @@ fn run_inner(store: &Store, cfg: &ScanConfig, cancel: &CancelToken, gen: i64, ou
     // ---- 2. reconcile with previous scan (only after a COMPLETE enumeration) ----
     rep.emit(Phase::Reconcile, 0, 0, 0, 0, None, true);
     store.begin()?;
-    let rec = store.reconcile(gen, &ws.roots_used)?;
+    let rec = store.reconcile(gen, &ws.roots_used, |p| ws.scope.as_ref().map(|s| s.contains_file(p)).unwrap_or(true))?;
     if cfg.full_verify {
         store.clear_hashes(gen)?;
     }

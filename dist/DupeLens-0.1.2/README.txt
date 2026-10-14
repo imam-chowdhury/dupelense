@@ -1,0 +1,34 @@
+﻿DupeLens 0.1.2 - find exact duplicate pictures and look-alike pictures, and remove the extras safely.
+
+RUN
+  Double-click dupelens.exe. No installer, no administrator rights, no extra runtime needed (Windows 10/11, 64-bit).
+  Your settings, file index and history are stored in %LOCALAPPDATA%\DupeLens. Delete that folder to reset everything.
+
+FIRST STEPS
+  1. Open the Scan page and press "1. Find exact duplicates" to try the demo pictures (they are copied to your data folder;
+     your own folders are never touched by the starter tasks).
+  2. To scan your own pictures: Add folder..., then Start scan. Use the arrow next to a folder to see the folders
+     inside it and untick any you want to skip; untick "Include subfolders" to scan only that folder itself.
+  3. Nothing is removed until you press "Remove marked...", look at the exact list, and confirm.
+     By default removed photos are moved to a "DupeLens Removed Files" folder on the same drive or network share,
+     so you can restore them from History (this also works on network drives, which have no Windows Recycle Bin).
+     Use History > "Delete for good" when you are sure. Each file is checked again right before it is touched.
+
+SAFETY
+  - Exact duplicates are files identical byte for byte (confirmed by comparing the contents).
+  - Similar pictures are only look-alikes. They are kept on a separate page and you decide.
+  - Every group always keeps at least one file.
+
+KEYBOARD
+  Tab / Shift+Tab move between items. Space ticks a file for removal. Enter shows the comparison.
+
+FILES IN THIS FOLDER
+  dupelens.exe                 the program
+  demo-pristine\               demo pictures used by the starter tasks
+  THIRD_PARTY_NOTICES.txt      licenses of the open-source components
+  LICENSE.txt                  DupeLens license (MIT)
+
+DupeLens is a product of automatebd.xyz (https://automatebd.xyz). Proprietor: Imam Chowdhury (https://imamchowdhury.com).
+DupeLens is independent software. It is not affiliated with, endorsed by, or derived from PictureEcho or its publisher.
+
+

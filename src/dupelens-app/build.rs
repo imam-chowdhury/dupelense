@@ -91,8 +91,8 @@ fn main() {
         res.set_icon(ico_path.to_str().unwrap());
         res.set("ProductName", "DupeLens");
         res.set("FileDescription", "DupeLens - find duplicate and similar pictures");
-        res.set("CompanyName", "DupeLens contributors");
-        res.set("LegalCopyright", "MIT licensed");
+        res.set("CompanyName", "automatebd.xyz");
+        res.set("LegalCopyright", "Copyright (c) 2026 Imam Chowdhury (automatebd.xyz). MIT License.");
         res.set("OriginalFilename", "dupelens.exe");
         if let Err(e) = res.compile() {
             println!("cargo:warning=could not embed icon/version resource: {e}");

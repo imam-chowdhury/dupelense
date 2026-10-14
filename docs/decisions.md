@@ -57,3 +57,19 @@ D-020 (2026-10-14) Installer: Inno Setup 6 -> dist\DupeLens-Setup-<ver>.exe (8.8
   silent switches for IT. Uninstall never silently deletes data and never deletes restorable removed photos/history (D-019).
   Unsigned (no certificate): SmartScreen may warn; SHA-256 file shipped. MSI/MSIX rejected for now (MSIX requires signing; MSI adds WiX toolchain without user-visible benefit).
   Test: tools\build-installer.ps1 (install, run, upgrade, uninstall verified). Not tested: all-users install (needs elevation), Windows 10, interactive uninstall prompts.
+D-021 (2026-10-14) Folder choice per scan location (user request, v0.1.2): each chosen folder has "Include subfolders" and an
+  expandable tree of the folders inside it with tick boxes; unticked folders are skipped (stored as `skip`, merged into the
+  scan exclusions), "Include subfolders" off is `ScanConfig::shallow_roots`. Design points:
+  - The tree lists one level at a time on a worker thread (network shares can be slow); no picture counts, because counting
+    would mean walking the whole share before the scan. Closing a folder forgets its listing so reopening shows new folders.
+  - Tick boxes are stateless (row data is rebuilt after every change) and keyboard/UI-Automation operable; the arrow exposes
+    expand/collapse state. Long trees (>14 lines) use a virtualised list.
+  - A folder chosen both with and without subfolders includes them; a folder inside a folder chosen "only this folder" is
+    still scanned when chosen itself.
+  - Reconciliation now only treats files as gone when the scan actually looked at them (`walk::Scope`), so narrowing a scan
+    does not delete cached fingerprints or report hundreds of "missing" files.
+  - Bug found and fixed on the way: absolute exclusions never matched on network shares or mapped drives, because roots are
+    walked in canonical `\\?\UNC\...` form; exclusions are now matched in both spellings (also in "Find empty folders").
+  - Tests: 3 engine tests (skip, only-this-folder, rescan keeps cache, chosen twice, exclusion on `\\localhost\C$`) and
+    3 app tests (tick/untick, remove folder, tree rows); UI checked through UI Automation (screenshots/21-folders-tree.png).
+D-022 (2026-10-14) Ownership (user request): DupeLens is a product of automatebd.xyz, proprietor Imam Chowdhury (imamchowdhury.com). Shown on the About page (with buttons that open only these two fixed addresses), in the exe version resource (CompanyName/LegalCopyright), the installer (AppPublisher/URLs/copyright, visible in Settings > Apps), LICENSE.txt copyright line, README. MIT license unchanged. Note: https://automatebd.xyz failed the TLS handshake from the test PC on 2026-10-14 (http gave 404); imamchowdhury.com answered 200.

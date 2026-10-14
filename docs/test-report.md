@@ -1,7 +1,7 @@
 # Test report
 
 Run: `cargo test --release --workspace` on the shipped configuration (static CRT). Raw output: `bench\final\01-cargo-test.txt`.
-Result: **16 passed, 0 failed** (2 unit, 14 integration). Fixtures are generated on the fly by `fixture-gen`, whose ground
+Result (v0.1.2): **31 passed, 0 failed** (8 unit, 23 integration). Fixtures are generated on the fly by `fixture-gen`, whose ground
 truth is derived *by construction* and shares no code with the detector.
 
 ## Automated tests
@@ -22,6 +22,12 @@ truth is derived *by construction* and shares no code with the detector.
 | `empty_folders_found_rechecked_and_removed` | Top-most empty folders (junk files ignored); a folder that gains a file is skipped. |
 | `lightroom_import_...`, `windows_photos_import_...` | Folder lists read from a *copy* of synthetic catalogs (catalog bytes unchanged; both Photos layouts; missing/garbage inputs give errors). |
 | `thumbs::tests` (2) | Byte-bounded LRU eviction; a changed mtime misses the cache. |
+| `photo::tests` (3) | Camera-embedded previews used when their shape matches; orientation; EXIF date format. |
+| `holding.rs` (6) | Restorable removal: hold/restore/purge, real UNC path (`\\localhost\C$`), >260-char path, held files never rescanned, restore never overwrites. |
+| `skipped_folders_and_only_this_folder` | A skipped folder (and everything below it) is left out; "only this folder" scans 1 of 4 files; left-out files are not reported as gone and keep their cached data (4 unchanged on the full rescan). |
+| `folder_chosen_twice_with_and_without_subfolders_includes_them` | Mixed "only this folder" root plus nested roots: every file seen exactly once. |
+| `exclusion_on_a_network_path` | A folder skipped under `\\localhost\C$\...` is honoured (this failed before v0.1.2). |
+| `folders::tests` (3) | Tick/untick bookkeeping, removing a chosen folder drops only its own choices, tree lines (Settings exclusions, skipped, inside a skipped folder, holding folder hidden). |
 
 Recycle Bin behaviour is exercised in the app (below) because it needs the shell; the recycle path is `trash::delete` with no fallback.
 
@@ -45,6 +51,7 @@ identical to the engine's result (`bench\final\02-engine-matrix.txt`). Similarit
 | Keyboard | sidebar buttons and result rows are keyboard-focusable (6/6, 7/7 via UIA); Space on a row toggles it ("not selected" -> "selected for action") |
 | Accessibility tree | named buttons/checkboxes/list items with state in their names (e.g. "base_02.jpg, ..., selected for action") |
 | Portable zip | unzipped to a new folder, started from there, starter task 1 produced the same 9 groups; data folder and demo copy created |
+| Folder tree (v0.1.2) | chosen folder opened, `A` opened, `C` and `E` unticked via UI Automation: lines show "Skipped", root says "except 2 folders you skipped", settings saved `skip=[...\\C, ...\\E]` (`screenshots\21-folders-tree.png`) |
 | 100,000-group synthetic list | loads, scrolls, applies a rule; see performance report for latencies |
 
 ## Defects found and fixed during testing (kept for honesty)
@@ -56,6 +63,7 @@ identical to the engine's result (`bench\final\02-engine-matrix.txt`). Similarit
 5. The similar-pictures setting was not saved on toggle - fixed.
 6. A save of the last results could be lost if the app quit immediately after a scan - exit now waits for it.
 7. **Stray synthetic clicks.** During early UI testing, four or five synthetic mouse clicks (screen positions about (603,182), (520,290), (834,182), (118,200)) were sent while the DupeLens window was not the window under the cursor; they most likely landed in another application's window (a Comet browser window was found there). Their effect on that window was not observed or verified. The practice was stopped immediately: all later UI driving uses UI Automation, and the helper refuses to send input unless the window under the cursor is the DupeLens window.
+8. Absolute folder exclusions never matched on network shares or mapped drives (roots are walked as `\\?\UNC\...`) - found while adding per-folder skipping; exclusions are now matched in both spellings (v0.1.2).
 
 ## Not tested
 

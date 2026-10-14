@@ -1,8 +1,8 @@
 //! Empty-folder cleanup. A folder counts as empty when nothing at any depth below it is a file
 //! (ignoring Windows junk files). Only the top-most empty folders are reported; scan roots are never offered.
 
-use crate::identity::{path_key, ATTR_REPARSE_POINT};
-use crate::walk::{is_under, normalize_roots};
+use crate::identity::ATTR_REPARSE_POINT;
+use crate::walk::{normalize_roots, Excluder};
 use crate::{CancelToken, Error, Result};
 use std::fs;
 use std::os::windows::fs::MetadataExt;
@@ -41,7 +41,7 @@ fn is_empty_tree(dir: &Path, cancel: &CancelToken) -> Result<bool> {
 
 pub fn find_empty_folders(roots: &[PathBuf], excluded: &[PathBuf], cancel: &CancelToken) -> Result<Vec<PathBuf>> {
     let (roots, _) = normalize_roots(roots);
-    let excl: Vec<String> = excluded.iter().filter(|e| e.is_absolute()).map(|e| path_key(e)).collect();
+    let excl = Excluder::new(excluded);
     let mut out = vec![];
     for root in roots {
         let mut stack = vec![root.clone()];
@@ -54,8 +54,7 @@ pub fn find_empty_folders(roots: &[PathBuf], excluded: &[PathBuf], cancel: &Canc
                     continue;
                 }
                 let p = e.path();
-                let k = path_key(&p);
-                if e.file_name() == crate::holding::HOLDING_DIR || excl.iter().any(|x| is_under(&k, x)) {
+                if excl.excludes(&p) {
                     continue;
                 }
                 if is_empty_tree(&p, cancel)? {

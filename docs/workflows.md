@@ -7,6 +7,10 @@ Status of each original behaviour is in `feature-matrix.md`; evidence IDs refer 
 1. **Scan** page -> *Add folder...* (or *Use my Windows Photos folders*, *Use a Lightroom catalog...*; both only read the folder
    list). Folders inside another chosen folder are scanned once. Default exclusions (Program Files, Program Files (x86),
    Windows, System Volume Information, $RECYCLE.BIN) are editable under *Settings*. (F-007, F-010)
+   Each chosen folder has *Include subfolders* (off = only the pictures directly in that folder) and an arrow that lists
+   the folders inside it (listed on demand, also on network shares); unticking one skips it and everything below it for
+   every scan. Folders excluded in *Settings* show as "Never scanned (Settings)". Files left out this way are not reported
+   as gone on the next scan and keep their cached fingerprints.
 2. *Start scan*. Progress is phase-based and honest: finding files, comparing with the previous scan, checking which files
    are the same on disk, checking file starts and ends, reading whole files, confirming identical content, (analysing
    pictures, finding similar pictures). Each phase shows counts and bytes; *Cancel scan* stops within milliseconds.

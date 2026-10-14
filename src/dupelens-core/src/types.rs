@@ -80,6 +80,9 @@ impl Default for SimilarityConfig {
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct ScanConfig {
     pub roots: Vec<PathBuf>,
+    /// Roots (as listed in `roots`) whose subfolders are not scanned.
+    #[serde(default)]
+    pub shallow_roots: Vec<PathBuf>,
     pub excluded: Vec<PathBuf>,
     /// Lower-case extensions without the dot.
     pub extensions: Vec<String>,
@@ -112,6 +115,7 @@ impl Default for ScanConfig {
     fn default() -> Self {
         Self {
             roots: vec![],
+            shallow_roots: vec![],
             excluded: default_excluded(),
             extensions: default_extensions(),
             follow_links: false,
