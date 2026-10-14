@@ -1,6 +1,6 @@
-# DupeLens (clean-room replacement for PictureEcho's user-facing workflows)
+﻿# DupeLens (clean-room replacement for PictureEcho's user-facing workflows)
 
-Run: `dist\DupeLens\dupelens.exe` (or unzip `dist\DupeLens-0.1.0-portable.zip`). Windows 10/11 x64, no installer, no extra runtime.
+Install: run `dist\DupeLens-Setup-0.1.1.exe` (see `docs\installation.md`), or unzip `dist\DupeLens-0.1.1-portable.zip` and run `dupelens.exe`. Windows 10/11 x64, no extra runtime.
 
 | Folder | Contents |
 |---|---|
@@ -15,3 +15,4 @@ Run: `dist\DupeLens\dupelens.exe` (or unzip `dist\DupeLens-0.1.0-portable.zip`).
 | `analysis-cache\` | private copy of the inspected original binary used for REA (not distributed) |
 
 Start with `docs\limitations.md` and `docs\feature-matrix.md` for what is and is not verified.
+

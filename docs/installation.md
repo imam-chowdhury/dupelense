@@ -1,0 +1,41 @@
+# Installing DupeLens
+
+## For users
+
+1. Run `DupeLens-Setup-0.1.1.exe` (8.8 MiB). Choose **Install for me only** (recommended: no administrator rights needed) or
+   **Install for all users** (asks for administrator approval).
+2. Pick a folder (default `%LOCALAPPDATA%\Programs\DupeLens`, or `C:\Program Files\DupeLens` for all users), optionally a desktop shortcut,
+   and finish. DupeLens appears in the Start menu and in **Settings > Apps** (uninstall from there).
+3. Updating: run a newer Setup on top. It closes a running DupeLens, replaces the program and keeps your settings, history and
+   restorable removed photos.
+
+Requirements: Windows 10 or 11, 64-bit. Nothing else to install.
+
+Silent/managed install (IT): `DupeLens-Setup-0.1.1.exe /VERYSILENT /NORESTART /CURRENTUSER` (or `/ALLUSERS` from an elevated prompt);
+add `/DIR="D:\Apps\DupeLens"` to choose the folder, `/TASKS=desktopicon` for a desktop shortcut. Uninstall:
+`"<install folder>\unins000.exe" /VERYSILENT`. A silent uninstall never deletes user data.
+
+A portable zip (`DupeLens-0.1.1-portable.zip`) is also provided: unzip anywhere and run `dupelens.exe`.
+
+## What the installer does and does not do
+
+* Installs `dupelens.exe`, the demo pictures, license and third-party notices; Start-menu entry; uninstall entry. Nothing else:
+  no services, no startup entries, no file associations, no browser or shell extensions, no network access.
+* Your data lives in `%LOCALAPPDATA%\DupeLens` (settings, index, history, "Removed files" for photos removed on this PC).
+  Photos removed on a network drive or other drive are in `DupeLens Removed Files` on that drive.
+* **Uninstalling never deletes removed-but-restorable photos or their history.** If any exist, the uninstaller keeps all data and says
+  where it is; otherwise it asks whether to also delete settings/history/index (default: keep). Your own photos are never touched.
+
+## Trust and signing
+
+The installer is **not code-signed** (no certificate is available to this project), so Windows SmartScreen may say "unknown publisher"
+on first run (More info > Run anyway). Verify the download with `DupeLens-Setup-0.1.1.exe.sha256`
+(`Get-FileHash .\DupeLens-Setup-0.1.1.exe -Algorithm SHA256`). To sign it, add a `SignTool` definition to `installer\DupeLens.iss`
+(see the comment in `[Setup]`) and rebuild.
+
+## For maintainers
+
+`tools\build-installer.ps1` builds the app, stages the files, compiles `installer\DupeLens.iss` with Inno Setup 6 (build-time tool only,
+`winget install JRSoftware.InnoSetup`) and runs an automated test: silent per-user install into a temp folder, checks files, uninstall entry,
+Start-menu shortcut, exe hash, launches the installed app, upgrades in place, uninstalls and verifies everything was removed
+(`bench\final\10-installer-test.txt`). The shipped demo excludes paths over 260 characters (neither Setup nor Explorer's zip extractor can create them).

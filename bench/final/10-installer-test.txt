@@ -1,0 +1,16 @@
+﻿install exit code: 0
+exe installed: True
+demo files installed: 50
+notices+license+readme: True
+uninstall entry registered: True
+  DisplayName=DupeLens DisplayVersion=0.1.1 Publisher=DupeLens contributors
+  InstallLocation=C:\Users\ihc\AppData\Local\Temp\DupeLensInstallTest\
+start menu shortcut: True
+exe SHA-256 matches build: True
+installed app running: True
+re-install (upgrade) exit code: 0
+uninstaller present: True
+uninstall exit code: 0
+program files removed: True
+uninstall entry removed: True
+start menu shortcut removed: True

@@ -52,3 +52,8 @@ D-019 (2026-10-14) Removal redesigned after a real incident: the user removed 82
   - Revalidation: stat + identity always; content re-read only for groups not byte-verified this session and for permanent delete.
   - Holding folders are never scanned; history rows with restorable files survive "Clear history".
   - Tests: 6 holding tests incl. a real UNC path (\\localhost\C$) and a >260-char path; 25 tests pass in total.
+D-020 (2026-10-14) Installer: Inno Setup 6 -> dist\DupeLens-Setup-<ver>.exe (8.8 MiB). Per-user by default (no admin), optional all-users,
+  stable AppId so upgrades replace in place, closes a running app, Start-menu + optional desktop shortcut, Add/Remove Programs entry,
+  silent switches for IT. Uninstall never silently deletes data and never deletes restorable removed photos/history (D-019).
+  Unsigned (no certificate): SmartScreen may warn; SHA-256 file shipped. MSI/MSIX rejected for now (MSIX requires signing; MSI adds WiX toolchain without user-visible benefit).
+  Test: tools\build-installer.ps1 (install, run, upgrade, uninstall verified). Not tested: all-users install (needs elevation), Windows 10, interactive uninstall prompts.

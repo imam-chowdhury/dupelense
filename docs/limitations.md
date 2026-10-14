@@ -1,4 +1,4 @@
-# Known limitations and open questions
+﻿# Known limitations and open questions
 
 ## Evidence limits (about the original)
 
@@ -34,4 +34,5 @@
   speech output and high-contrast themes were not tested. High-DPI scaling was not tested on a scaled display (the test PC
   runs 100 %).
 * **Trademark**: "DupeLens" is unverified for trademark availability.
-* **Installer**: portable zip only.
+* **Installer**: unsigned (SmartScreen may warn); all-users install, Windows 10 and the interactive uninstall dialogs were not tested (current-user install/upgrade/silent-uninstall were).
+
