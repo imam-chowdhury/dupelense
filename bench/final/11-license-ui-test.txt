@@ -1,8 +1,8 @@
 ﻿test key issued: 182 characters
-banner on start: Free version: 15 of 15 removals left this session
-review dialog text: Free version: 15 of 15 removals left this session | You selected 62 photos but the free version can remove only 15 more this session (15 per session). Untick some photos, or enter a licence key to remove without limits.
+banner on start: Free version: 15 of 15 removals left today
+review dialog text: Free version: 15 of 15 removals left today | You selected 62 photos but the free version can remove only 15 more today (15 per day). Untick some photos, or enter a licence key to remove without limits.
 Confirm button enabled while over the limit: False
-wrong key message: You selected 62 photos but the free version can remove only 15 more this session (15 per session). Untick some photos, or enter a licence key to remove without limits. | Enter your key | Paste the key you received after buying DupeLens (it starts with DL1). It is checked on this PC; nothing is sent anywhere. | Licence key | That does not look like a DupeLens key. Paste the whole key exactly as you received it.
+wrong key message: You selected 62 photos but the free version can remove only 15 more today (15 per day). Untick some photos, or enter a licence key to remove without limits. | Enter your key | Paste the key you received after buying DupeLens (it starts with DL1). It is checked on this PC; nothing is sent anywhere. | Licence key | That does not look like a DupeLens key. Paste the whole key exactly as you received it.
 tampered key message: This key is not valid. Check that every character was copied, or contact support.
 after valid key - 'Free version' text still shown: False
 review dialog still blocked: False
@@ -10,6 +10,11 @@ Confirm enabled after key: True
 report: 62 of 62 photos removed. 62 photos were moved to a "DupeLens Removed Files" folder on the same drive; restore them any time from History.
 picture files outside the holding folder: 98 -> 98
 after restart - free banner shown: False
+license.key file present: True
+after 'Remove key': license.key present = False; banner = Free version: up to 15 photos can be removed per day (0 left today). Scanning, comparing and restoring are never limited. Enter a key to remove without limits. | Free version: 0 of 15 removals left today
+restart after removing the key (62 already removed today): Free version: 0 of 15 removals left today
 free, within limit: Confirm enabled = True; blocked text shown = False
 report: 13 of 13 photos removed. 13 photos were moved to a "DupeLens Removed Files" folder on the same drive; restore them any time from History.
-banner after removal: Free version: 2 of 15 removals left this session
+banner after removal: Free version: 2 of 15 removals left today
+banner after RESTART (same day): Free version: 2 of 15 removals left today
+registry value after test run: 739903:13:<mac>

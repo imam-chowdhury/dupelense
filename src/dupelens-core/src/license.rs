@@ -9,8 +9,8 @@
 use ed25519_dalek::{Signature, Signer, SigningKey, Verifier, VerifyingKey};
 use std::fmt;
 
-/// Removals allowed per run of the program without a key.
-pub const FREE_REMOVALS_PER_SESSION: u32 = 15;
+/// Photos the free version may remove per day (see `quota`).
+pub const FREE_REMOVALS_PER_DAY: u32 = 15;
 
 /// Public half of the signing key (the private half is never part of the program or the repository).
 pub const PUBLIC_KEY: [u8; 32] = [0x27, 0x07, 0xa7, 0x2e, 0x80, 0xca, 0x09, 0x7c, 0x11, 0xe3, 0x01, 0x49, 0x3d, 0x7c, 0x69, 0x36, 0x6c, 0x78, 0x7c, 0x69, 0x74, 0xa5, 0x57, 0x07, 0x32, 0x24, 0x8e, 0x55, 0x36, 0xed, 0xe7, 0xea];

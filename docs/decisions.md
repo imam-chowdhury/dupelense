@@ -76,7 +76,9 @@ D-022 (2026-10-14) Ownership (user request): DupeLens is a product of automatebd
 D-023 (2026-10-14) Proprietary licence with a free tier (user request, v0.2.0). The owner's reference was only a screenshot of the
   original's free-version banner; the original's licence code/database were never opened and nothing was copied, so this is an
   independent design (own wording, own key format, own crypto).
-  - Free: at most 15 photos removed per session (one run); everything else unlimited. Licence key: unlimited.
+  - Free: at most 15 photos removed per local day (stored in HKCU\Software\automatebd.xyz\DupeLens with a keyed checksum; survives restart and
+    reinstall; tampering counts as used-up; clock set back gains nothing). First built as "per session" (as in the reference banner), changed to per
+    day on the owner's request so that restarting does not reset it. Everything else unlimited. Licence key: unlimited.
   - Key = Ed25519-signed token (id, licensee name, issue date, edition), Base32 `DL1-XXXXX-...`; the program holds only the public
     key, so keys verify offline and cannot be forged without the private key (kept in %USERPROFILE%\DupeLens-Keys, never in the
     repository or installer). Vendor tool `dupelens-keygen` (not shipped; build script refuses to package key material).
@@ -85,7 +87,9 @@ D-023 (2026-10-14) Proprietary licence with a free tier (user request, v0.2.0). 
   - Licence changed from MIT to a proprietary agreement (docs/LICENSE-AGREEMENT.txt, shown by the installer). Dependencies are
     MIT/Apache-style or dual-licensed; Slint is used under its Royalty-free licence (attribution on About page). Copies of
     0.1.0-0.1.2 already handed out were stamped MIT.
-  - Not done / limits: no per-PC activation (needs an online server), "per session" resets on restart, a patched binary can skip the
-    check. See docs/licensing.md.
+  - The key lives in %LOCALAPPDATA%\DupeLens\license.key: remembered across restarts/updates, deleted by the uninstaller (owner request:
+    "key once, until uninstall + install"). The allowance is NOT removed at uninstall, so reinstalling is no way to reset it.
+  - Not done / limits: no per-PC activation (needs an online server), local storage can be reset by a determined user, a patched binary can skip
+    the check. See docs/licensing.md.
   - Tests: 7 key tests (round trip, Unicode names, typing tolerance, every single-character change rejected, wrong key/garbage/
     truncation, revocation, calendar), 3 entitlement tests; real-app scenario in bench/final/11-license-ui-test.txt.

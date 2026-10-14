@@ -9,6 +9,7 @@ pub mod imaging;
 pub mod import;
 pub mod license;
 pub mod photo;
+pub mod quota;
 pub mod scan;
 pub mod select;
 pub mod similar;

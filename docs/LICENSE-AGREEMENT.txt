@@ -8,22 +8,24 @@ do not install or use the Software.
 
 1. FREE VERSION
    Without a licence key the Software runs as a free version. Scanning, comparing, previewing and restoring are not
-   limited. The free version removes at most 15 photos per session (one run of the program). You may use the free
-   version for personal evaluation and for your own pictures.
+   limited. The free version removes at most 15 photos per day. The allowance is remembered by the Software on your
+   computer, also when you restart or reinstall it. You may use the free version for personal evaluation and for your
+   own pictures.
 
 2. LICENCE KEY
    A licence key removes the free-version limit. A key is issued to the licensee named in it. It allows the licensee
    to use the Software, without the removal limit, on the computers the licensee owns or controls, for the licensee's
    own pictures or pictures the licensee is entitled to manage. Keys are personal: you must not publish, sell, rent,
    share or otherwise make a key available to anyone else. A key that is shared or leaked may be withdrawn in a later
-   version of the Software.
+   version of the Software. The key is stored on your computer and is deleted when you uninstall the Software; keep your
+   copy of the key so that you can enter it again after a reinstall.
 
 3. WHAT YOU MAY NOT DO
    You may not (a) copy or redistribute the Software, except that you may keep backup copies for your own use and pass
    on the unmodified installer for others to evaluate as the free version; (b) sell, rent or sublicense the Software;
    (c) remove or alter notices of ownership; (d) reverse engineer, decompile or disassemble the Software, or modify it,
    except to the extent that the law of your country allows this despite this restriction; (e) bypass, disable or
-   tamper with the free-version limit or the licence-key check, or create or use keys not issued by the Vendor.
+   tamper with the free-version limit or its record or the licence-key check, or create or use keys not issued by the Vendor.
 
 4. YOUR PICTURES AND BACKUPS
    The Software removes files that you choose. It compares and re-checks files before touching them and, by default,

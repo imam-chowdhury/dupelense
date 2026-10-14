@@ -35,6 +35,6 @@
   runs 100 %).
 * **Trademark**: "DupeLens" is unverified for trademark availability.
 * **Licensing** (D-023): offline signed keys cannot be revoked remotely and a patched program file can skip the check; there is no per-PC
-  activation; the free-version count is per run of the program. The agreement text has not been reviewed by a lawyer.
+  activation; the daily free allowance is stored locally (registry, with checksum), so it stops casual resets but not a determined one. The agreement text has not been reviewed by a lawyer.
 * **Installer**: unsigned (SmartScreen may warn); all-users install, Windows 10 and the interactive uninstall dialogs were not tested (current-user install/upgrade/silent-uninstall were).
 

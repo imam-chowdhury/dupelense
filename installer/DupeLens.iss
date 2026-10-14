@@ -1,6 +1,6 @@
 ; DupeLens installer (Inno Setup 6). Build with tools\build-installer.ps1, which passes the version and paths.
 #ifndef MyVersion
-  #define MyVersion "0.2.0"
+  #define MyVersion "0.2.1"
 #endif
 #ifndef StageDir
   #define StageDir "..\dist\DupeLens-" + MyVersion
@@ -114,6 +114,8 @@ var
   D: String;
 begin
   if CurUninstallStep <> usPostUninstall then Exit;
+  { the licence key belongs to the installation: uninstalling removes it (also for silent uninstalls) }
+  DeleteFile(DataDir + '\license.key');
   D := DataDir;
   if (not DirExists(D)) or UninstallSilent then Exit;   { silent uninstall always keeps user data }
   if HasHeldPhotos then

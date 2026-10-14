@@ -15,6 +15,7 @@ use dupelens_core::select::{self, Rule};
 use dupelens_core::store::Store;
 use dupelens_core::{CancelToken, ExactGroup, Phase, Progress, ProgressFn, Result as CoreResult, ScanOutcome, ScanStats, SimilarGroup};
 use model::{GroupView, ResultsModel, Shared};
+use chrono::Datelike;
 use serde::{Deserialize, Serialize};
 use settings::AppSettings;
 use slint::{ComponentHandle, Image, Model, ModelRc, Rgba8Pixel, SharedPixelBuffer, Timer, TimerMode, VecModel, Weak};
@@ -146,6 +147,11 @@ struct Ctx {
     persist_handle: RefCell<Option<std::thread::JoinHandle<()>>>,
     history_batches: RefCell<Vec<Option<i64>>>,
     pending_confirm: RefCell<Option<Box<dyn Fn()>>>,
+}
+
+/// Local calendar day used for the free version's daily allowance.
+fn today() -> u32 {
+    chrono::Local::now().date_naive().num_days_from_ce().max(0) as u32
 }
 
 fn data_dir() -> PathBuf {
@@ -1326,6 +1332,7 @@ impl Ctx {
 
     // ----- licence -----
     fn refresh_license_ui(&self) {
+        self.entitlement.borrow_mut().roll(today());
         {
             let e = self.entitlement.borrow();
             let ui = self.ui();
@@ -1348,7 +1355,7 @@ impl Ctx {
         let text = ui.get_key_text().to_string();
         match dupelens_core::license::verify(&text) {
             Ok(l) => {
-                let _ = self.store.set_setting(licensing::SETTING_KEY, text.trim());
+                let _ = std::fs::write(self.data_dir.join(licensing::KEY_FILE), text.trim());
                 let who = if l.name.is_empty() { "you".to_string() } else { l.name.clone() };
                 self.entitlement.borrow_mut().set_license(Some(l));
                 ui.set_key_error("".into());
@@ -1362,7 +1369,7 @@ impl Ctx {
     }
 
     fn remove_license(&self) {
-        let _ = self.store.set_setting(licensing::SETTING_KEY, "");
+        let _ = std::fs::remove_file(self.data_dir.join(licensing::KEY_FILE));
         self.entitlement.borrow_mut().set_license(None);
         self.refresh_license_ui();
         self.ui().set_status_text("The key was removed from this PC.".into());
@@ -1443,6 +1450,7 @@ impl Ctx {
     fn confirm_plan(&self) {
         let ui = self.ui();
         let Some(mut plan) = self.plan.borrow().clone() else { return };
+        self.entitlement.borrow_mut().roll(today());
         if !self.demo_scan.get() && !self.entitlement.borrow().allows(plan.items.len()) {
             self.update_plan_block();
             return;
@@ -1505,7 +1513,13 @@ impl Ctx {
         ui.set_plan_visible(false);
         let removed: HashSet<PathBuf> = report.items.iter().filter(|i| i.outcome == ItemOutcome::Done).map(|i| i.path.clone()).collect();
         if !self.demo_scan.get() {
-            self.entitlement.borrow_mut().record(removed.len());
+            let q = {
+                let mut e = self.entitlement.borrow_mut();
+                e.roll(today());
+                e.record(removed.len());
+                e.quota()
+            };
+            dupelens_core::quota::save(dupelens_core::quota::REG_SUBKEY, &q);
             self.refresh_license_ui();
         }
         {
@@ -1666,7 +1680,8 @@ fn main() {
     let store = Store::open(&db_path).expect("open index");
     let settings: AppSettings = store.get_setting("app").ok().flatten().and_then(|j| serde_json::from_str(&j).ok()).unwrap_or_default();
 
-    let stored_key = store.get_setting(licensing::SETTING_KEY).ok().flatten();
+    let stored_key = std::fs::read_to_string(dir.join(licensing::KEY_FILE)).ok();
+    let stored_quota = dupelens_core::quota::load(dupelens_core::quota::REG_SUBKEY);
     let ui = AppWindow::new().expect("window");
     let shared = Rc::new(RefCell::new(Shared::default()));
     let exact_model = ResultsModel::new(shared.clone(), false);
@@ -1709,7 +1724,7 @@ fn main() {
         folders_override: RefCell::new(None),
         folder_tree: RefCell::new(folders::FolderTree::default()),
         folder_rows: RefCell::new(vec![]),
-        entitlement: RefCell::new(licensing::Entitlement::from_stored(stored_key)),
+        entitlement: RefCell::new(licensing::Entitlement::new(stored_key, stored_quota, today())),
         trace: Trace::from_env(t0),
         jitter: RefCell::new(vec![]),
         jitter_timer: Timer::default(),
@@ -2226,7 +2241,7 @@ fn wire(ui: &AppWindow, c: &Rc<Ctx>) {
         ui.on_remove_license(move || {
             c.ask(
                 "Remove the key from this PC?",
-                "DupeLens goes back to the free version on this PC (15 removals per session). Keep your key somewhere safe; you can enter it again at any time or on another PC.".into(),
+                "DupeLens goes back to the free version on this PC (15 removals per day). Keep your key somewhere safe; you can enter it again at any time or on another PC.".into(),
                 "Remove key",
                 Box::new(|| {
                     if let Some(c) = ctx() {
