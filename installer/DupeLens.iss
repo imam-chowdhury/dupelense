@@ -1,6 +1,6 @@
 ; DupeLens installer (Inno Setup 6). Build with tools\build-installer.ps1, which passes the version and paths.
 #ifndef MyVersion
-  #define MyVersion "0.1.2"
+  #define MyVersion "0.2.0"
 #endif
 #ifndef StageDir
   #define StageDir "..\dist\DupeLens-" + MyVersion

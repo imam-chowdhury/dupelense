@@ -18,6 +18,9 @@ Copy-Item "$ws\src\target\release\dupelens.exe" "$stage\dupelens.exe" -Force
 robocopy "$ws\dist\DupeLens\demo-pristine" "$stage\demo-pristine" /MIR /XD L /NFL /NDL /NJH /NJS /NP | Out-Null
 $long = Get-ChildItem "$stage\demo-pristine" -Recurse -File | Where-Object { $_.FullName.Length - $stage.Length -gt 120 }
 if ($long) { throw "demo contains very long paths: $($long[0].FullName)" }
+# the vendor-only key tool and any key material must never be part of what is shipped
+$bad = Get-ChildItem $stage -Recurse -File | Where-Object { $_.Name -match "keygen|private|\.key$|issued\.csv" }
+if ($bad) { throw "refusing to package vendor-only file: $($bad[0].FullName)" }
 foreach ($f in "LICENSE.txt", "THIRD_PARTY_NOTICES.txt") { if (-not (Test-Path "$stage\$f")) { Copy-Item "$ws\dist\DupeLens\$f" $stage -Force } }
 if (-not (Test-Path "$stage\README.txt")) { Copy-Item "$ws\dist\DupeLens\README.txt" $stage -Force }
 & $iscc "/DMyVersion=$ver" "/DStageDir=$stage" "/DOutDir=$ws\dist" "$ws\installer\DupeLens.iss" | Select-Object -Last 6

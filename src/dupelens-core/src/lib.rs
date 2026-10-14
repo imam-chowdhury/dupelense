@@ -7,6 +7,7 @@ pub mod holding;
 pub mod identity;
 pub mod imaging;
 pub mod import;
+pub mod license;
 pub mod photo;
 pub mod scan;
 pub mod select;

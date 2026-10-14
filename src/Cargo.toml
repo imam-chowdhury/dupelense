@@ -1,12 +1,12 @@
-﻿[workspace]
+[workspace]
 resolver = "2"
-members = ["dupelens-core", "fixture-gen", "dupelens-app"]
+members = ["dupelens-core", "fixture-gen", "dupelens-app", "dupelens-keygen"]
 exclude = ["proto-slint"]
 
 [workspace.package]
 edition = "2021"
-version = "0.1.2"
-license = "MIT"
+version = "0.2.0"
+license = "LicenseRef-Proprietary"
 authors = ["Imam Chowdhury <https://imamchowdhury.com>"]
 homepage = "https://automatebd.xyz"
 

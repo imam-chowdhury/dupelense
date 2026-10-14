@@ -20,7 +20,7 @@ while stack:
 rows = sorted({(pk[i]["name"], pk[i]["version"], pk[i].get("license") or "see crate", (pk[i].get("repository") or pk[i].get("homepage") or "")) for i in seen if pk[i]["name"] not in ("dupelens-app", "dupelens-core")})
 out = []
 out.append("DupeLens third-party notices\n")
-out.append("DupeLens itself is MIT licensed. It is built with the open-source Rust crates listed below.\n")
+out.append("DupeLens itself is proprietary software of automatebd.xyz (see LICENSE.txt). It is built with the open-source Rust crates listed below.\n")
 out.append("User interface toolkit: Slint 1.18.1, used under the Slint Royalty-free Desktop, Mobile, and Web Applications License 2.0")
 out.append("(the About page displays the required AboutSlint attribution). Slint is also available under GPL-3.0-only.\n")
 out.append("Each crate is distributed under the license shown; full license texts ship with the crate sources (https://crates.io).\n")

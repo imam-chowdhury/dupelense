@@ -1,8 +1,8 @@
 ﻿# DupeLens (clean-room replacement for PictureEcho's user-facing workflows)
 
-A product of [automatebd.xyz](https://automatebd.xyz). Proprietor: Imam Chowdhury ([imamchowdhury.com](https://imamchowdhury.com)).
+Proprietary software - see `docs\licensing.md`. A product of [automatebd.xyz](https://automatebd.xyz). Proprietor: Imam Chowdhury ([imamchowdhury.com](https://imamchowdhury.com)).
 
-Install: run `dist\DupeLens-Setup-0.1.2.exe` (see `docs\installation.md`), or unzip `dist\DupeLens-0.1.2-portable.zip` and run `dupelens.exe`. Windows 10/11 x64, no extra runtime.
+Install: run `dist\DupeLens-Setup-0.2.0.exe` (see `docs\installation.md`), or unzip `dist\DupeLens-0.2.0-portable.zip` and run `dupelens.exe`. Windows 10/11 x64, no extra runtime.
 
 | Folder | Contents |
 |---|---|

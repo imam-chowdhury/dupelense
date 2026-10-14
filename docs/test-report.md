@@ -1,7 +1,7 @@
 # Test report
 
 Run: `cargo test --release --workspace` on the shipped configuration (static CRT). Raw output: `bench\final\01-cargo-test.txt`.
-Result (v0.1.2): **31 passed, 0 failed** (8 unit, 23 integration). Fixtures are generated on the fly by `fixture-gen`, whose ground
+Result (v0.2.0): **41 passed, 0 failed** (18 unit, 23 integration). Fixtures are generated on the fly by `fixture-gen`, whose ground
 truth is derived *by construction* and shares no code with the detector.
 
 ## Automated tests
@@ -27,6 +27,7 @@ truth is derived *by construction* and shares no code with the detector.
 | `skipped_folders_and_only_this_folder` | A skipped folder (and everything below it) is left out; "only this folder" scans 1 of 4 files; left-out files are not reported as gone and keep their cached data (4 unchanged on the full rescan). |
 | `folder_chosen_twice_with_and_without_subfolders_includes_them` | Mixed "only this folder" root plus nested roots: every file seen exactly once. |
 | `exclusion_on_a_network_path` | A folder skipped under `\\localhost\C$\...` is honoured (this failed before v0.1.2). |
+| `license::tests` (7), `licensing::tests` (3) | Key round trip incl. Unicode names, typing tolerance, every single-character change rejected, wrong key / garbage / truncation rejected, revocation, calendar; free-session counting and unlimited with a key. |
 | `folders::tests` (3) | Tick/untick bookkeeping, removing a chosen folder drops only its own choices, tree lines (Settings exclusions, skipped, inside a skipped folder, holding folder hidden). |
 
 Recycle Bin behaviour is exercised in the app (below) because it needs the shell; the recycle path is `trash::delete` with no fallback.
@@ -52,6 +53,7 @@ identical to the engine's result (`bench\final\02-engine-matrix.txt`). Similarit
 | Accessibility tree | named buttons/checkboxes/list items with state in their names (e.g. "base_02.jpg, ..., selected for action") |
 | Portable zip | unzipped to a new folder, started from there, starter task 1 produced the same 9 groups; data folder and demo copy created |
 | Folder tree (v0.1.2) | chosen folder opened, `A` opened, `C` and `E` unticked via UI Automation: lines show "Skipped", root says "except 2 folders you skipped", settings saved `skip=[...\\C, ...\\E]` (`screenshots\21-folders-tree.png`) |
+| Licence (v0.2.0) | free banner "15 of 15 removals left"; a 62-photo removal is refused (Confirm disabled, red message, *Enter key...*); a mistyped key and a key with one changed character are rejected with a clear message; a real test key unlocks, Confirm works and 62 of 62 photos are moved to the holding folder; the key survives a restart (no banner); a free session removes 13 photos and the banner shows "2 of 15 left" (`benchinal	-license-ui-test.txt`, screenshots 23-28) |
 | 100,000-group synthetic list | loads, scrolls, applies a rule; see performance report for latencies |
 
 ## Defects found and fixed during testing (kept for honesty)

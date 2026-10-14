@@ -34,5 +34,7 @@
   speech output and high-contrast themes were not tested. High-DPI scaling was not tested on a scaled display (the test PC
   runs 100 %).
 * **Trademark**: "DupeLens" is unverified for trademark availability.
+* **Licensing** (D-023): offline signed keys cannot be revoked remotely and a patched program file can skip the check; there is no per-PC
+  activation; the free-version count is per run of the program. The agreement text has not been reviewed by a lawyer.
 * **Installer**: unsigned (SmartScreen may warn); all-users install, Windows 10 and the interactive uninstall dialogs were not tested (current-user install/upgrade/silent-uninstall were).
 

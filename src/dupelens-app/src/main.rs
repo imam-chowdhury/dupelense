@@ -3,6 +3,7 @@
 mod demo;
 mod fmt;
 mod folders;
+mod licensing;
 mod model;
 mod settings;
 
@@ -132,6 +133,7 @@ struct Ctx {
     folders_override: RefCell<Option<Vec<String>>>,
     folder_tree: RefCell<folders::FolderTree>,
     folder_rows: RefCell<Vec<folders::FlatRow>>,
+    entitlement: RefCell<licensing::Entitlement>,
     trace: Option<Trace>,
     jitter: RefCell<Vec<f32>>,
     jitter_timer: Timer,
@@ -1322,6 +1324,50 @@ impl Ctx {
         });
     }
 
+    // ----- licence -----
+    fn refresh_license_ui(&self) {
+        {
+            let e = self.entitlement.borrow();
+            let ui = self.ui();
+            ui.set_licensed(e.is_licensed());
+            ui.set_license_banner(e.banner().into());
+            ui.set_license_info(e.about_text().into());
+        }
+        self.update_plan_block();
+    }
+
+    /// The review dialog's "not allowed" message (empty when the removal is allowed). The demo pictures are exempt.
+    fn update_plan_block(&self) {
+        let n = self.plan.borrow().as_ref().map(|p| p.items.len()).unwrap_or(0);
+        let reason = if self.demo_scan.get() { String::new() } else { self.entitlement.borrow().block_reason(n) };
+        self.ui().set_plan_blocked(reason.into());
+    }
+
+    fn activate_key(&self) {
+        let ui = self.ui();
+        let text = ui.get_key_text().to_string();
+        match dupelens_core::license::verify(&text) {
+            Ok(l) => {
+                let _ = self.store.set_setting(licensing::SETTING_KEY, text.trim());
+                let who = if l.name.is_empty() { "you".to_string() } else { l.name.clone() };
+                self.entitlement.borrow_mut().set_license(Some(l));
+                ui.set_key_error("".into());
+                ui.set_key_text("".into());
+                ui.set_key_visible(false);
+                self.refresh_license_ui();
+                ui.set_status_text(format!("Thank you! Licensed to {who}. Removal is now unlimited.").into());
+            }
+            Err(e) => ui.set_key_error(e.to_string().into()),
+        }
+    }
+
+    fn remove_license(&self) {
+        let _ = self.store.set_setting(licensing::SETTING_KEY, "");
+        self.entitlement.borrow_mut().set_license(None);
+        self.refresh_license_ui();
+        self.ui().set_status_text("The key was removed from this PC.".into());
+    }
+
     // ----- review and act -----
     fn review(&self) {
         let t0 = Instant::now();
@@ -1390,12 +1436,17 @@ impl Ctx {
         ui.set_perm_confirmed(false);
         ui.set_move_dest(self.settings.borrow().last_move_dest.clone().into());
         ui.set_executing(false);
+        self.update_plan_block();
         ui.set_plan_visible(true);
     }
 
     fn confirm_plan(&self) {
         let ui = self.ui();
         let Some(mut plan) = self.plan.borrow().clone() else { return };
+        if !self.demo_scan.get() && !self.entitlement.borrow().allows(plan.items.len()) {
+            self.update_plan_block();
+            return;
+        }
         plan.batch_label = format!("Removed {}", chrono::Local::now().format("%Y-%m-%d %H.%M.%S"));
         plan.holding_preferred = Some(self.data_dir.join("Removed files"));
         plan.kind = match ui.get_action_index() {
@@ -1453,6 +1504,10 @@ impl Ctx {
         ui.set_executing(false);
         ui.set_plan_visible(false);
         let removed: HashSet<PathBuf> = report.items.iter().filter(|i| i.outcome == ItemOutcome::Done).map(|i| i.path.clone()).collect();
+        if !self.demo_scan.get() {
+            self.entitlement.borrow_mut().record(removed.len());
+            self.refresh_license_ui();
+        }
         {
             let mut sh = self.shared.borrow_mut();
             for similar in [false, true] {
@@ -1611,6 +1666,7 @@ fn main() {
     let store = Store::open(&db_path).expect("open index");
     let settings: AppSettings = store.get_setting("app").ok().flatten().and_then(|j| serde_json::from_str(&j).ok()).unwrap_or_default();
 
+    let stored_key = store.get_setting(licensing::SETTING_KEY).ok().flatten();
     let ui = AppWindow::new().expect("window");
     let shared = Rc::new(RefCell::new(Shared::default()));
     let exact_model = ResultsModel::new(shared.clone(), false);
@@ -1653,6 +1709,7 @@ fn main() {
         folders_override: RefCell::new(None),
         folder_tree: RefCell::new(folders::FolderTree::default()),
         folder_rows: RefCell::new(vec![]),
+        entitlement: RefCell::new(licensing::Entitlement::from_stored(stored_key)),
         trace: Trace::from_env(t0),
         jitter: RefCell::new(vec![]),
         jitter_timer: Timer::default(),
@@ -2142,6 +2199,42 @@ fn wire(ui: &AppWindow, c: &Rc<Ctx>) {
     {
         let c = c.clone();
         ui.on_open_data_folder(move || shell_open(&c.data_dir));
+    }
+    c.refresh_license_ui();
+    ui.on_open_license(|| {
+        if let Some(dir) = std::env::current_exe().ok().and_then(|e| e.parent().map(|p| p.to_path_buf())) {
+            shell_open(&dir.join("LICENSE.txt"));
+        }
+    });
+    ui.on_buy_now(|| {
+        let _ = std::process::Command::new("rundll32.exe").args(["url.dll,FileProtocolHandler", licensing::BUY_URL]).spawn();
+    });
+    {
+        let c = c.clone();
+        ui.on_open_key_dialog(move || {
+            let ui = c.ui();
+            ui.set_key_error("".into());
+            ui.set_key_visible(true);
+        });
+    }
+    {
+        let c = c.clone();
+        ui.on_activate_key(move || c.activate_key());
+    }
+    {
+        let c = c.clone();
+        ui.on_remove_license(move || {
+            c.ask(
+                "Remove the key from this PC?",
+                "DupeLens goes back to the free version on this PC (15 removals per session). Keep your key somewhere safe; you can enter it again at any time or on another PC.".into(),
+                "Remove key",
+                Box::new(|| {
+                    if let Some(c) = ctx() {
+                        c.remove_license();
+                    }
+                }),
+            );
+        });
     }
     ui.on_open_website(|i| {
         let url = match i {

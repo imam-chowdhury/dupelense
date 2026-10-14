@@ -1,0 +1,16 @@
+[package]
+name = "dupelens-keygen"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish = false
+description = "Vendor-only tool that creates DupeLens licence keys. Never ship this."
+
+[[bin]]
+name = "dupelens-keygen"
+path = "src/main.rs"
+
+[dependencies]
+dupelens-core = { path = "../dupelens-core" }
+ed25519-dalek = { version = "2", features = ["rand_core"] }
+rand_core = { version = "0.6", features = ["getrandom"] }

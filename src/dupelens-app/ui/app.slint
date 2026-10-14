@@ -648,6 +648,13 @@ export component AppWindow inherits Window {
     in-out property <int> io-mode: 0;
     in property <string> data-folder-text;
     in property <string> app-version;
+    in property <bool> licensed;
+    in property <string> license-banner;
+    in property <string> license-info;
+    in property <string> plan-blocked;
+    in-out property <bool> key-visible: false;
+    in-out property <string> key-text;
+    in property <string> key-error;
 
     callback import-photos();
     callback import-lightroom();
@@ -696,9 +703,16 @@ export component AppWindow inherits Window {
     callback open-notices();
     // 0 automatebd.xyz, 1 imamchowdhury.com
     callback open-website(int);
+    callback open-license();
+    callback open-key-dialog();
+    callback activate-key();
+    callback buy-now();
+    callback remove-license();
     callback page-changed(int);
 
+    VerticalLayout {
     HorizontalLayout {
+        vertical-stretch: 1;
         Rectangle {
             width: 220px;
             background: Palette.control-background;
@@ -990,8 +1004,17 @@ export component AppWindow inherits Window {
                                 padding: 14px;
                                 spacing: 8px;
                                 Text { text: "License"; font-weight: 700; color: Palette.foreground; }
-                                Text { text: "DupeLens is original, independently written software released under the MIT License. It is not affiliated with, endorsed by, or derived from PictureEcho or its publisher."; color: Palette.foreground; wrap: word-wrap; }
-                                HorizontalLayout { alignment: start; Button { text: "Open third-party notices"; clicked => { root.open-notices(); } } }
+                                Text { text: root.license-info; color: Palette.foreground; wrap: word-wrap; font-weight: 600; }
+                                Text { text: "DupeLens is proprietary software, licensed to you under the license agreement and not sold. It is original, independently written software and is not affiliated with, endorsed by, or derived from PictureEcho or its publisher."; color: Palette.foreground; wrap: word-wrap; }
+                                HorizontalLayout {
+                                    alignment: start;
+                                    spacing: 8px;
+                                    if !root.licensed: Button { text: "Enter key…"; primary: true; clicked => { root.open-key-dialog(); } }
+                                    if !root.licensed: Button { text: "Buy now"; clicked => { root.buy-now(); } }
+                                    if root.licensed: Button { text: "Remove key from this PC"; clicked => { root.remove-license(); } }
+                                    Button { text: "License agreement"; clicked => { root.open-license(); } }
+                                    Button { text: "Third-party notices"; clicked => { root.open-notices(); } }
+                                }
                             }
                         }
                         Card {
@@ -1061,6 +1084,20 @@ export component AppWindow inherits Window {
             }
         }
     }
+    if !root.licensed: Rectangle {
+        height: 50px;
+        background: #f59e0b24;
+        Rectangle { y: 0px; height: 1px; background: #f59e0b80; }
+        HorizontalLayout {
+            padding-left: 18px;
+            padding-right: 18px;
+            spacing: 10px;
+            Text { text: root.license-banner; vertical-alignment: center; color: Palette.foreground; font-weight: 600; overflow: elide; horizontal-stretch: 1; }
+            VerticalLayout { alignment: center; Button { text: "Enter key"; clicked => { root.open-key-dialog(); } } }
+            VerticalLayout { alignment: center; Button { text: "Buy now"; primary: true; clicked => { root.buy-now(); } } }
+        }
+    }
+    }
 
     // ---- overlays ----
     if root.plan-visible: Rectangle {
@@ -1089,6 +1126,7 @@ export component AppWindow inherits Window {
                     Button { text: "Browse…"; clicked => { root.browse-dest(); } }
                 }
                 if root.action-index == 3: CheckBox { text: "I understand permanently deleted files cannot be recovered"; checked <=> root.perm-confirmed; }
+                if root.plan-blocked != "": Text { text: root.plan-blocked; color: #b91c1c; font-weight: 600; wrap: word-wrap; }
                 if root.plan-warning != "": Text { text: root.plan-warning; color: #b45309; wrap: word-wrap; }
                 Text { text: "Each file is checked again right before it is touched. Anything that changed since the scan is skipped."; color: Palette.foreground; opacity: 0.75; font-size: 12px; wrap: word-wrap; }
                 ListView {
@@ -1112,7 +1150,8 @@ export component AppWindow inherits Window {
                     alignment: end;
                     if !root.executing: Button { text: "Cancel"; clicked => { root.cancel-plan(); } }
                     if root.executing: Button { text: "Stop"; clicked => { root.cancel-exec(); } }
-                    Button { text: "Confirm"; primary: true; enabled: !root.executing && (root.action-index != 3 || root.perm-confirmed) && (root.action-index != 2 || root.move-dest != ""); clicked => { root.confirm-plan(); } }
+                    if root.plan-blocked != "" && !root.executing: Button { text: "Enter key…"; clicked => { root.open-key-dialog(); } }
+                    Button { text: "Confirm"; primary: true; enabled: root.plan-blocked == "" && !root.executing && (root.action-index != 3 || root.perm-confirmed) && (root.action-index != 2 || root.move-dest != ""); clicked => { root.confirm-plan(); } }
                 }
             }
         }
@@ -1239,6 +1278,39 @@ export component AppWindow inherits Window {
                     alignment: end;
                     Button { text: "Cancel"; clicked => { root.confirm-visible = false; } }
                     Button { text: root.confirm-button; primary: true; clicked => { root.confirm-visible = false; root.confirm-yes(); } }
+                }
+            }
+        }
+    }
+
+    if root.key-visible: Rectangle {
+        background: #00000099;
+        TouchArea { }
+        Rectangle {
+            width: min(640px, parent.width - 60px);
+            height: 340px;
+            background: Palette.background;
+            border-radius: 10px;
+            border-width: 1px;
+            border-color: Palette.border;
+            VerticalLayout {
+                padding: 18px;
+                spacing: 10px;
+                Heading { text: "Enter your key"; }
+                Hint { text: "Paste the key you received after buying DupeLens (it starts with DL1). It is checked on this PC; nothing is sent anywhere."; }
+                TextEdit {
+                    text <=> root.key-text;
+                    wrap: word-wrap;
+                    height: 120px;
+                    accessible-label: "Licence key";
+                }
+                Text { text: root.key-error; color: #b91c1c; font-weight: 600; wrap: word-wrap; vertical-stretch: 1; }
+                HorizontalLayout {
+                    spacing: 8px;
+                    alignment: end;
+                    Button { text: "Buy now"; clicked => { root.buy-now(); } }
+                    Button { text: "Cancel"; clicked => { root.key-visible = false; } }
+                    Button { text: "Activate"; primary: true; enabled: root.key-text != ""; clicked => { root.activate-key(); } }
                 }
             }
         }
