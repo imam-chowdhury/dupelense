@@ -139,6 +139,8 @@ struct Ctx {
     history_ids: RefCell<Vec<i64>>,
     empty_list: RefCell<Vec<PathBuf>>,
     persist_handle: RefCell<Option<std::thread::JoinHandle<()>>>,
+    history_batches: RefCell<Vec<Option<i64>>>,
+    pending_confirm: RefCell<Option<Box<dyn Fn()>>>,
 }
 
 fn data_dir() -> PathBuf {
@@ -1237,8 +1239,18 @@ impl Ctx {
         let result = {
             let sh = self.shared.borrow();
             let tab = sh.tab(similar);
-            let groups: Vec<PlanGroup> = tab.groups.iter().enumerate().map(|(i, g)| PlanGroup { id: i as u64 + 1, exact: g.exact, files: &g.files }).collect();
-            actions::build_plan(&groups, &sh.selected, ActionKind::Recycle)
+            let groups: Vec<PlanGroup> = tab
+                .groups
+                .iter()
+                .enumerate()
+                .map(|(i, g)| PlanGroup {
+                    id: i as u64 + 1,
+                    exact: g.exact,
+                    verified_now: g.exact && !g.stale && g.verification == Some(dupelens_core::Verification::ByteIdentical),
+                    files: &g.files,
+                })
+                .collect();
+            actions::build_plan(&groups, &sh.selected, ActionKind::Hold)
         };
         match result {
             Err(e) => {
@@ -1249,14 +1261,31 @@ impl Ctx {
             }
             Ok(plan) => {
                 let n = plan.items.len();
-                let shown: Vec<SimpleRow> = plan.items.iter().take(4000).map(|i| simple(i.path.display().to_string(), format!("{}{}", fmt::size(i.size), if i.exact { " · identical to a file that stays" } else { " · similar, not identical" }), "")).collect();
+                let shown: Vec<SimpleRow> = plan.items.iter().take(4000).map(|i| simple(fmt::display_path(&i.path), format!("{}{}", fmt::size(i.size), if i.exact { " · identical to a copy that stays" } else { " · similar, not identical" }), "")).collect();
                 let more = n.saturating_sub(4000);
                 let mut shown = shown;
                 if more > 0 {
                     shown.push(simple(format!("…and {more} more files"), "", ""));
                 }
                 ui.set_plan_rows(rows(shown));
-                ui.set_plan_summary(format!("{} ({}) will be handled. Every group keeps at least one file.", fmt::plural(n as u64, "file", "files"), fmt::size(plan.total_bytes)).into());
+                // where Windows has no Recycle Bin (network shares, USB drives) people must know it up front
+                let mut roots: std::collections::HashMap<String, bool> = std::collections::HashMap::new();
+                let mut no_bin = 0usize;
+                for it in &plan.items {
+                    let key = dupelens_core::storage::shell_path(&it.path).components().take(3).collect::<PathBuf>().to_string_lossy().to_lowercase();
+                    let local = *roots.entry(key).or_insert_with(|| dupelens_core::storage::recycle_bin_supported(&it.path));
+                    if !local {
+                        no_bin += 1;
+                    }
+                }
+                let mut text = format!("{} ({}) will be removed. Every group keeps at least one copy.", fmt::plural(n as u64, "photo", "photos"), fmt::size(plan.total_bytes));
+                if no_bin > 0 {
+                    text.push_str(&format!(
+                        " {} on a network or removable drive, where Windows has no Recycle Bin; with the recommended option they stay restorable from History.",
+                        if no_bin == n { "All of them are".to_string() } else { format!("{no_bin} of them are") }
+                    ));
+                }
+                ui.set_plan_summary(text.into());
                 ui.set_plan_warning(if similar { "These pictures are similar, not identical. Look at the comparison first; removed pictures cannot be told apart by content.".into() } else { "".into() });
                 *self.plan.borrow_mut() = Some(plan);
             }
@@ -1271,8 +1300,11 @@ impl Ctx {
     fn confirm_plan(&self) {
         let ui = self.ui();
         let Some(mut plan) = self.plan.borrow().clone() else { return };
+        plan.batch_label = format!("Removed {}", chrono::Local::now().format("%Y-%m-%d %H.%M.%S"));
+        plan.holding_preferred = Some(self.data_dir.join("Removed files"));
         plan.kind = match ui.get_action_index() {
-            1 => {
+            1 => ActionKind::Recycle,
+            2 => {
                 let dest = ui.get_move_dest().to_string();
                 if dest.trim().is_empty() {
                     return;
@@ -1281,13 +1313,13 @@ impl Ctx {
                 self.save_settings();
                 ActionKind::Move { dest: PathBuf::from(dest) }
             }
-            2 => {
+            3 => {
                 if !ui.get_perm_confirmed() {
                     return;
                 }
                 ActionKind::DeletePermanently
             }
-            _ => ActionKind::Recycle,
+            _ => ActionKind::Hold,
         };
         let cancel = CancelToken::new();
         *self.exec_cancel.borrow_mut() = Some(cancel.clone());
@@ -1303,7 +1335,7 @@ impl Ctx {
             let report = actions::execute(&plan, store.as_ref(), &cancel, |i, total, path| {
                 if last.elapsed() >= Duration::from_millis(60) {
                     last = Instant::now();
-                    let text = format!("{} of {} · {}", i + 1, total, path.display());
+                    let text = format!("{} of {} · {}", i + 1, total, fmt::display_path(path));
                     let ratio = i as f32 / total.max(1) as f32;
                     let _ = w2.upgrade_in_event_loop(move |ui| {
                         ui.set_exec_text(text.into());
@@ -1343,7 +1375,26 @@ impl Ctx {
         self.similar_model.notify.reset();
         self.refresh_summaries();
         self.save_selection();
-        let mut summary = format!("{} of {} handled with “{}”.", report.succeeded, plan.items.len(), plan.kind.label());
+        let mut summary = format!("{} of {} photos removed.", report.succeeded, plan.items.len());
+        let held = report.held + report.held_no_recycle_bin;
+        if held > 0 {
+            summary.push_str(&format!(
+                " {} moved to a \"DupeLens Removed Files\" folder on the same drive; restore them any time from History.",
+                fmt::plural(held as u64, "photo was", "photos were")
+            ));
+        }
+        if report.held_no_recycle_bin > 0 {
+            summary.push_str(&format!(" ({} of them are on a drive without a Windows Recycle Bin.)", report.held_no_recycle_bin));
+        }
+        if report.recycled > 0 {
+            summary.push_str(&format!(" {} in the Windows Recycle Bin.", fmt::plural(report.recycled as u64, "photo is", "photos are")));
+        }
+        if matches!(plan.kind, ActionKind::DeletePermanently) && report.succeeded > 0 {
+            summary.push_str(" They were deleted permanently.");
+        }
+        if matches!(plan.kind, ActionKind::Move { .. }) && report.succeeded > 0 {
+            summary.push_str(" They were moved to the folder you chose.");
+        }
         if report.skipped > 0 {
             summary.push_str(&format!(" {} skipped because they changed or were no longer identical.", report.skipped));
         }
@@ -1353,9 +1404,6 @@ impl Ctx {
         if report.cancelled {
             summary.push_str(&format!(" You stopped it; {} were not attempted.", report.not_attempted));
         }
-        if matches!(plan.kind, ActionKind::Recycle) && report.succeeded > 0 {
-            summary.push_str(" You can restore them from the Recycle Bin.");
-        }
         ui.set_report_summary(summary.into());
         ui.set_report_rows(rows(
             report
@@ -1363,9 +1411,9 @@ impl Ctx {
                 .iter()
                 .filter_map(|i| match &i.outcome {
                     ItemOutcome::Done => None,
-                    ItemOutcome::Skipped(r) => Some(simple(i.path.display().to_string(), format!("Skipped: {r}"), "")),
-                    ItemOutcome::Failed(r) => Some(simple(i.path.display().to_string(), format!("Failed: {r}"), "")),
-                    ItemOutcome::NotAttempted => Some(simple(i.path.display().to_string(), "Not attempted (stopped)", "")),
+                    ItemOutcome::Skipped(r) => Some(simple(fmt::display_path(&i.path), format!("Skipped: {r}"), "")),
+                    ItemOutcome::Failed(r) => Some(simple(fmt::display_path(&i.path), format!("Failed: {r}"), "")),
+                    ItemOutcome::NotAttempted => Some(simple(fmt::display_path(&i.path), "Not attempted (stopped)", "")),
                 })
                 .collect(),
         ));
@@ -1395,18 +1443,67 @@ impl Ctx {
     fn refresh_history(&self) {
         let list = self.store.list_history(200).unwrap_or_default();
         let ui = self.ui();
-        ui.set_history_rows(rows(
-            list.iter()
-                .map(|h| {
-                    simple(
-                        format!("{} · {}", fmt::unix_secs_date(h.ts), h.action),
-                        format!("{} requested · {} done · {} not done{}", h.requested, h.succeeded, h.failed, h.destination.as_ref().map(|d| format!(" · to {d}")).unwrap_or_default()),
-                        h.detail.lines().next().unwrap_or("").to_string(),
-                    )
-                })
-                .collect(),
-        ));
+        let v: Vec<HistoryRow> = list
+            .iter()
+            .map(|h| {
+                let held = h
+                    .batch
+                    .and_then(|b| self.store.held_summary(b).ok())
+                    .filter(|(n, _)| *n > 0)
+                    .map(|(n, bytes)| format!("{} ({}) can still be restored", fmt::plural(n, "photo", "photos"), fmt::size(bytes)))
+                    .unwrap_or_default();
+                HistoryRow {
+                    title: format!("{} · {}", fmt::unix_secs_date(h.ts), h.action).into(),
+                    sub: format!("{} requested · {} done · {} not done{}", h.requested, h.succeeded, h.failed, h.destination.as_ref().map(|d| format!(" · to {d}")).unwrap_or_default()).into(),
+                    note: h.detail.lines().next().unwrap_or("").to_string().into(),
+                    held: held.into(),
+                }
+            })
+            .collect();
+        ui.set_history_rows(ModelRc::new(VecModel::from(v)));
         self.history_ids.replace(list.iter().map(|h| h.id).collect());
+        self.history_batches.replace(list.iter().map(|h| h.batch).collect());
+    }
+
+    fn ask(&self, title: &str, text: String, button: &str, action: Box<dyn Fn()>) {
+        let ui = self.ui();
+        ui.set_confirm_title(title.into());
+        ui.set_confirm_text(text.into());
+        ui.set_confirm_button(button.into());
+        *self.pending_confirm.borrow_mut() = Some(action);
+        ui.set_confirm_visible(true);
+    }
+
+    fn run_batch(&self, batch: i64, purge: bool) {
+        let ui = self.ui();
+        ui.set_status_text(if purge { "Deleting held photos…".into() } else { "Restoring photos…".into() });
+        let weak = self.ui.clone();
+        let db = self.db_path.clone();
+        std::thread::spawn(move || {
+            let res = Store::open(&db).and_then(|s| if purge { dupelens_core::holding::purge(&s, batch) } else { dupelens_core::holding::restore(&s, batch) });
+            let _ = weak.upgrade_in_event_loop(move |ui| {
+                if let Some(c) = ctx() {
+                    match res {
+                        Ok(r) => {
+                            let verb = if purge { "deleted permanently" } else { "restored to where they were" };
+                            let mut s = format!("{} {}.", fmt::plural(r.done as u64, "photo", "photos"), verb);
+                            if !r.failed.is_empty() {
+                                s.push_str(&format!(" {} could not be handled.", r.failed.len()));
+                            }
+                            if !purge && r.done > 0 {
+                                s.push_str(" Scan again to see them in the results.");
+                            }
+                            ui.set_report_summary(s.into());
+                            ui.set_report_rows(rows(r.failed.iter().map(|(p, e)| simple(fmt::display_path(p), e.clone(), "")).collect()));
+                            ui.set_report_visible(true);
+                        }
+                        Err(e) => ui.set_status_text(e.to_string().into()),
+                    }
+                    ui.set_status_text("".into());
+                    c.refresh_history();
+                }
+            });
+        });
     }
 }
 
@@ -1468,6 +1565,8 @@ fn main() {
         history_ids: RefCell::new(vec![]),
         empty_list: RefCell::new(vec![]),
         persist_handle: RefCell::new(None),
+        history_batches: RefCell::new(vec![]),
+        pending_confirm: RefCell::new(None),
     });
     CTX.with(|x| *x.borrow_mut() = Some(c.clone()));
     wire(&ui, &c);
@@ -1841,6 +1940,37 @@ fn wire(ui: &AppWindow, c: &Rc<Ctx>) {
             if let Some(id) = id {
                 let _ = c.store.delete_history(id);
                 c.refresh_history();
+            }
+        });
+    }
+    {
+        let c = c.clone();
+        ui.on_restore_history(move |i| {
+            if let Some(Some(b)) = c.history_batches.borrow().get(i as usize).copied() {
+                c.run_batch(b, false);
+            }
+        });
+    }
+    {
+        let c = c.clone();
+        ui.on_purge_history(move |i| {
+            let Some(Some(b)) = c.history_batches.borrow().get(i as usize).copied() else { return };
+            let (n, bytes) = c.store.held_summary(b).unwrap_or((0, 0));
+            let c2 = c.clone();
+            c.ask(
+                "Delete for good?",
+                format!("{} ({}) will be deleted permanently and can no longer be restored. The copies that were kept are not touched.", fmt::plural(n, "held photo", "held photos"), fmt::size(bytes)),
+                "Delete for good",
+                Box::new(move || c2.run_batch(b, true)),
+            );
+        });
+    }
+    {
+        let c = c.clone();
+        ui.on_confirm_yes(move || {
+            let action = c.pending_confirm.borrow_mut().take();
+            if let Some(a) = action {
+                a();
             }
         });
     }

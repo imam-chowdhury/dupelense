@@ -22,6 +22,8 @@ export struct GridRow {
 
 export struct SimpleRow { a: string, b: string, c: string }
 
+export struct HistoryRow { title: string, sub: string, note: string, held: string }
+
 component NavItem inherits Rectangle {
     in property <string> label;
     in property <string> count;
@@ -497,7 +499,11 @@ export component AppWindow inherits Window {
     in-out property <bool> empty-visible: false;
     in property <[SimpleRow]> empty-rows;
     in property <string> empty-summary;
-    in property <[SimpleRow]> history-rows;
+    in property <[HistoryRow]> history-rows;
+    in-out property <bool> confirm-visible: false;
+    in property <string> confirm-title;
+    in property <string> confirm-text;
+    in property <string> confirm-button;
     in property <[string]> excluded;
     in-out property <string> extensions-text;
     in-out property <bool> follow-links: false;
@@ -538,6 +544,9 @@ export component AppWindow inherits Window {
     callback reveal();
     callback open-file();
     callback delete-history(int);
+    callback restore-history(int);
+    callback purge-history(int);
+    callback confirm-yes();
     callback clear-history();
     callback add-exclusion();
     callback remove-exclusion(int);
@@ -761,24 +770,29 @@ export component AppWindow inherits Window {
                         Heading { text: "History"; horizontal-stretch: 1; }
                         Button { text: "Clear history"; enabled: root.history-rows.length > 0; clicked => { root.clear-history(); } }
                     }
-                    Hint { text: "Every remove or move you confirmed, with what worked and what did not."; }
+                    Hint { text: "Every removal you confirmed. Removed duplicates stay in a \"DupeLens Removed Files\" folder on the same drive until you delete them for good, so you can restore them here."; }
                     if root.history-rows.length == 0: Rectangle { vertical-stretch: 1; Text { text: "Nothing here yet."; horizontal-alignment: center; vertical-alignment: center; color: Palette.foreground; opacity: 0.7; } }
                     if root.history-rows.length > 0: ListView {
                         vertical-stretch: 1;
                         for h[i] in root.history-rows: Rectangle {
-                            height: 64px;
+                            height: 84px;
                             HorizontalLayout {
-                                spacing: 12px;
+                                spacing: 10px;
                                 padding-right: 8px;
                                 VerticalLayout {
                                     alignment: center;
                                     horizontal-stretch: 1;
-                                    Text { text: h.a; font-weight: 600; color: Palette.foreground; overflow: elide; }
-                                    Text { text: h.b; font-size: 12px; color: Palette.foreground; opacity: 0.8; overflow: elide; }
-                                    Text { text: h.c; font-size: 12px; color: Palette.foreground; opacity: 0.6; overflow: elide; }
+                                    spacing: 2px;
+                                    Text { text: h.title; font-weight: 600; color: Palette.foreground; overflow: elide; }
+                                    Text { text: h.sub; font-size: 12px; color: Palette.foreground; opacity: 0.8; overflow: elide; }
+                                    if h.held != "": Text { text: h.held; font-size: 12px; color: #15803d; font-weight: 600; overflow: elide; }
+                                    if h.note != "": Text { text: h.note; font-size: 12px; color: Palette.foreground; opacity: 0.6; overflow: elide; }
                                 }
-                                Button { text: "Delete entry"; height: 32px; y: (parent.height - self.height) / 2; clicked => { root.delete-history(i); } accessible-label: "Delete history entry " + h.a; }
+                                if h.held != "": Button { text: "Restore"; primary: true; height: 32px; y: (parent.height - self.height) / 2; clicked => { root.restore-history(i); } accessible-label: "Restore files of " + h.title; }
+                                if h.held != "": Button { text: "Delete for good"; height: 32px; y: (parent.height - self.height) / 2; clicked => { root.purge-history(i); } accessible-label: "Permanently delete held files of " + h.title; }
+                                if h.held == "": Button { text: "Delete entry"; height: 32px; y: (parent.height - self.height) / 2; clicked => { root.delete-history(i); } accessible-label: "Delete history entry " + h.title; }
                             }
+                            Rectangle { y: parent.height - 1px; height: 1px; background: Palette.border; }
                         }
                     }
                 }
@@ -885,14 +899,14 @@ export component AppWindow inherits Window {
                 HorizontalLayout {
                     spacing: 12px;
                     Text { text: "What to do"; vertical-alignment: center; color: Palette.foreground; }
-                    ComboBox { model: ["Move to the Recycle Bin (recommended)", "Move to another folder", "Delete permanently"]; current-index <=> root.action-index; enabled: !root.executing; min-width: 300px; accessible-label: "What to do with the selected files"; }
+                    ComboBox { model: ["Remove, restorable from History (recommended, works on network drives)", "Move to the Windows Recycle Bin (this PC's own drives)", "Move to another folder", "Delete permanently"]; current-index <=> root.action-index; enabled: !root.executing; min-width: 300px; accessible-label: "What to do with the selected files"; }
                 }
-                if root.action-index == 1: HorizontalLayout {
+                if root.action-index == 2: HorizontalLayout {
                     spacing: 8px;
                     LineEdit { text <=> root.move-dest; placeholder-text: "Destination folder"; horizontal-stretch: 1; accessible-label: "Destination folder"; }
                     Button { text: "Browse…"; clicked => { root.browse-dest(); } }
                 }
-                if root.action-index == 2: CheckBox { text: "I understand permanently deleted files cannot be recovered"; checked <=> root.perm-confirmed; }
+                if root.action-index == 3: CheckBox { text: "I understand permanently deleted files cannot be recovered"; checked <=> root.perm-confirmed; }
                 if root.plan-warning != "": Text { text: root.plan-warning; color: #b45309; wrap: word-wrap; }
                 Text { text: "Each file is checked again right before it is touched. Anything that changed since the scan is skipped."; color: Palette.foreground; opacity: 0.75; font-size: 12px; wrap: word-wrap; }
                 ListView {
@@ -916,7 +930,7 @@ export component AppWindow inherits Window {
                     alignment: end;
                     if !root.executing: Button { text: "Cancel"; clicked => { root.cancel-plan(); } }
                     if root.executing: Button { text: "Stop"; clicked => { root.cancel-exec(); } }
-                    Button { text: "Confirm"; primary: true; enabled: !root.executing && (root.action-index != 2 || root.perm-confirmed) && (root.action-index != 1 || root.move-dest != ""); clicked => { root.confirm-plan(); } }
+                    Button { text: "Confirm"; primary: true; enabled: !root.executing && (root.action-index != 3 || root.perm-confirmed) && (root.action-index != 2 || root.move-dest != ""); clicked => { root.confirm-plan(); } }
                 }
             }
         }
@@ -1018,6 +1032,31 @@ export component AppWindow inherits Window {
                     status: root.cmp-right-marked ? "Remove" : "Keep";
                     keep => { root.compare-keep(1); }
                     open => { root.compare-open-file(1); }
+                }
+            }
+        }
+    }
+
+    if root.confirm-visible: Rectangle {
+        background: #00000099;
+        TouchArea { }
+        Rectangle {
+            width: min(560px, parent.width - 60px);
+            height: 220px;
+            background: Palette.background;
+            border-radius: 10px;
+            border-width: 1px;
+            border-color: Palette.border;
+            VerticalLayout {
+                padding: 18px;
+                spacing: 12px;
+                Heading { text: root.confirm-title; }
+                Text { text: root.confirm-text; color: Palette.foreground; wrap: word-wrap; vertical-stretch: 1; }
+                HorizontalLayout {
+                    spacing: 8px;
+                    alignment: end;
+                    Button { text: "Cancel"; clicked => { root.confirm-visible = false; } }
+                    Button { text: root.confirm-button; primary: true; clicked => { root.confirm-visible = false; root.confirm-yes(); } }
                 }
             }
         }

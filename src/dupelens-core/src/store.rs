@@ -15,7 +15,7 @@ use std::path::{Path, PathBuf};
 
 /// v1: initial. v2: composite indexes replace idx_files_seen (SQLite picked the unselective single-column
 /// index and scanned the whole table per lookup; measured 5.5 s of the 10k-file partial-hash phase).
-pub const SCHEMA_VERSION: i64 = 2;
+pub const SCHEMA_VERSION: i64 = 3;
 
 #[derive(Clone, Debug)]
 pub struct FileRow {
@@ -62,6 +62,15 @@ pub struct HistoryEntry {
     pub failed: i64,
     pub destination: Option<String>,
     pub detail: String,
+    pub batch: Option<i64>,
+}
+
+#[derive(Clone, Debug)]
+pub struct HeldRow {
+    pub id: i64,
+    pub original: PathBuf,
+    pub held: PathBuf,
+    pub size: u64,
 }
 
 #[derive(Clone, Debug)]
@@ -167,6 +176,23 @@ impl Store {
                  CREATE INDEX idx_files_full_gen ON files(full_hash, size, seen_gen);
                  CREATE INDEX idx_files_key_size ON files(file_key, size);
                  PRAGMA user_version=2;",
+            )?;
+        }
+        if v < 3 {
+            // v3: restorable removals ("holding area") and the link from a history row to its batch.
+            conn.execute_batch(
+                "CREATE TABLE IF NOT EXISTS held(
+                   id INTEGER PRIMARY KEY,
+                   batch INTEGER NOT NULL,
+                   original TEXT NOT NULL,
+                   held TEXT NOT NULL,
+                   size INTEGER NOT NULL,
+                   ts INTEGER NOT NULL,
+                   state TEXT NOT NULL DEFAULT 'held'
+                 );
+                 CREATE INDEX IF NOT EXISTS idx_held_batch ON held(batch, state);
+                 ALTER TABLE history ADD COLUMN batch INTEGER;
+                 PRAGMA user_version=3;",
             )?;
         }
         let st = Store { conn };
@@ -558,18 +584,73 @@ impl Store {
     }
 
     pub fn add_history(&self, action: &str, requested: i64, succeeded: i64, failed: i64, destination: Option<&str>, detail: &str) -> Result<()> {
+        self.add_history_batch(action, requested, succeeded, failed, destination, detail, None)
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    pub fn add_history_batch(&self, action: &str, requested: i64, succeeded: i64, failed: i64, destination: Option<&str>, detail: &str, batch: Option<i64>) -> Result<()> {
         self.conn.execute(
-            "INSERT INTO history(ts,action,requested,succeeded,failed,destination,detail) VALUES(strftime('%s','now'),?1,?2,?3,?4,?5,?6)",
-            params![action, requested, succeeded, failed, destination, detail],
+            "INSERT INTO history(ts,action,requested,succeeded,failed,destination,detail,batch) VALUES(strftime('%s','now'),?1,?2,?3,?4,?5,?6,?7)",
+            params![action, requested, succeeded, failed, destination, detail, batch],
         )?;
-        self.conn.execute("DELETE FROM history WHERE id NOT IN (SELECT id FROM history ORDER BY id DESC LIMIT 1000)", [])?;
+        // keep the newest 1,000 rows, but never drop a row whose files can still be restored
+        self.conn.execute(
+            "DELETE FROM history WHERE id NOT IN (SELECT id FROM history ORDER BY id DESC LIMIT 1000)
+             AND (batch IS NULL OR batch NOT IN (SELECT batch FROM held WHERE state='held'))",
+            [],
+        )?;
         Ok(())
     }
+
+    // ---------- holding area ----------
+    pub fn new_batch(&self) -> Result<i64> {
+        let cur: Option<String> = self.conn.query_row("SELECT value FROM meta WHERE key='batch'", [], |r| r.get(0)).optional()?;
+        let next = cur.and_then(|s| s.parse::<i64>().ok()).unwrap_or(0) + 1;
+        self.conn.execute("INSERT INTO meta(key,value) VALUES('batch',?1) ON CONFLICT(key) DO UPDATE SET value=excluded.value", params![next.to_string()])?;
+        Ok(next)
+    }
+    pub fn add_held(&self, batch: i64, original: &Path, held: &Path, size: u64) -> Result<()> {
+        self.conn.execute(
+            "INSERT INTO held(batch,original,held,size,ts,state) VALUES(?1,?2,?3,?4,strftime('%s','now'),'held')",
+            params![batch, original.to_string_lossy(), held.to_string_lossy(), size as i64],
+        )?;
+        Ok(())
+    }
+    /// Files of a batch that are still in the holding area.
+    pub fn held_rows(&self, batch: i64) -> Result<Vec<HeldRow>> {
+        let mut st = self.conn.prepare("SELECT id, original, held, size FROM held WHERE batch=?1 AND state='held' ORDER BY id")?;
+        let v = st
+            .query_map(params![batch], |r| {
+                Ok(HeldRow { id: r.get(0)?, original: PathBuf::from(r.get::<_, String>(1)?), held: PathBuf::from(r.get::<_, String>(2)?), size: r.get::<_, i64>(3)? as u64 })
+            })?
+            .collect::<std::result::Result<Vec<_>, _>>()?;
+        Ok(v)
+    }
+    pub fn set_held_state(&self, id: i64, state: &str) -> Result<()> {
+        self.conn.execute("UPDATE held SET state=?1 WHERE id=?2", params![state, id])?;
+        Ok(())
+    }
+    /// (files still held, their bytes) for a batch.
+    pub fn held_summary(&self, batch: i64) -> Result<(u64, u64)> {
+        let (n, b): (i64, Option<i64>) =
+            self.conn.query_row("SELECT COUNT(*), SUM(size) FROM held WHERE batch=?1 AND state='held'", params![batch], |r| Ok((r.get(0)?, r.get(1)?)))?;
+        Ok((n as u64, b.unwrap_or(0) as u64))
+    }
     pub fn list_history(&self, limit: usize) -> Result<Vec<HistoryEntry>> {
-        let mut st = self.conn.prepare("SELECT id,ts,action,requested,succeeded,failed,destination,detail FROM history ORDER BY id DESC LIMIT ?1")?;
+        let mut st = self.conn.prepare("SELECT id,ts,action,requested,succeeded,failed,destination,detail,batch FROM history ORDER BY id DESC LIMIT ?1")?;
         let v = st
             .query_map(params![limit as i64], |r| {
-                Ok(HistoryEntry { id: r.get(0)?, ts: r.get(1)?, action: r.get(2)?, requested: r.get(3)?, succeeded: r.get(4)?, failed: r.get(5)?, destination: r.get(6)?, detail: r.get(7)? })
+                Ok(HistoryEntry {
+                    id: r.get(0)?,
+                    ts: r.get(1)?,
+                    action: r.get(2)?,
+                    requested: r.get(3)?,
+                    succeeded: r.get(4)?,
+                    failed: r.get(5)?,
+                    destination: r.get(6)?,
+                    detail: r.get(7)?,
+                    batch: r.get(8)?,
+                })
             })?
             .collect::<std::result::Result<Vec<_>, _>>()?;
         Ok(v)
@@ -578,8 +659,9 @@ impl Store {
         self.conn.execute("DELETE FROM history WHERE id=?1", params![id])?;
         Ok(())
     }
+    /// Clears history except rows whose removed files can still be restored (their batch must stay reachable).
     pub fn clear_history(&self) -> Result<()> {
-        self.conn.execute("DELETE FROM history", [])?;
+        self.conn.execute("DELETE FROM history WHERE batch IS NULL OR batch NOT IN (SELECT batch FROM held WHERE state='held')", [])?;
         Ok(())
     }
 

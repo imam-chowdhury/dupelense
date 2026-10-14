@@ -38,3 +38,17 @@ D-018 (2026-10-14) Results view redesigned as a photo grid after user feedback (
   - Root causes of missing previews (code-confirmed): a full 96-entry queue silently dropped requests and the card never asked again; FIFO order served off-screen rows first; only 2 workers each fully decoding multi-MB network JPEGs. Fix: LIFO queue (newest = on screen first), dropped requests may re-ask, 4 workers, explicit "can't show a preview" state, camera-embedded EXIF previews (first ~64 KiB) when their shape matches the photo.
   - Verified: 3,000-file scan + 6 s fast scroll -> pending 0 / failed 0 / queued 0; event-loop max 13 ms; 19 tests pass (3 new EXIF/preview tests).
   - Two files on the user's share flagged "damaged" were checked: 4.9 MB of zero bytes each, i.e. genuinely empty; the message now says so in plain words.
+D-019 (2026-10-14) Removal redesigned after a real incident: the user removed 825 exact duplicates on a network share
+  (\\192.168.4.13). The old "Recycle Bin" action called the Windows shell, which has no Recycle Bin on network shares and
+  deleted 824 files permanently while the app said they could be restored; 1 failed because its path was >260 characters
+  in \\?\UNC form (shell error 0x80070002). Verified afterwards: 0 of them in the local Recycle Bin, no NAS recycle folder.
+  All 824 came from the Exact page and each was byte-compared with a kept copy right before deletion, so a verified identical
+  copy of every one remains; but the promise of restorability was false - a serious defect.
+  New behaviour (v0.1.1, schema v3):
+  - Default action "Remove, restorable": same-volume rename into "DupeLens Removed Files\<batch>\<original path>" (app data
+    folder when on the same volume, else the drive/share root, else nearer folders). Instant for any file size, works on
+    network shares, USB drives and >260-char paths. Recorded in table held; History offers Restore / Delete for good.
+  - "Windows Recycle Bin" only on local fixed drives (GetDriveTypeW) with shell-length paths; otherwise held instead and reported.
+  - Revalidation: stat + identity always; content re-read only for groups not byte-verified this session and for permanent delete.
+  - Holding folders are never scanned; history rows with restorable files survive "Clear history".
+  - Tests: 6 holding tests incl. a real UNC path (\\localhost\C$) and a >260-char path; 25 tests pass in total.

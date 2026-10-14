@@ -3,6 +3,7 @@
 pub mod actions;
 pub mod error;
 pub mod hashing;
+pub mod holding;
 pub mod identity;
 pub mod imaging;
 pub mod import;

@@ -55,7 +55,7 @@ pub fn find_empty_folders(roots: &[PathBuf], excluded: &[PathBuf], cancel: &Canc
                 }
                 let p = e.path();
                 let k = path_key(&p);
-                if excl.iter().any(|x| is_under(&k, x)) {
+                if e.file_name() == crate::holding::HOLDING_DIR || excl.iter().any(|x| is_under(&k, x)) {
                     continue;
                 }
                 if is_empty_tree(&p, cancel)? {

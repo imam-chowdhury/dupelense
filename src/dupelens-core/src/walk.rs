@@ -78,6 +78,10 @@ impl Excluder {
         Self { full_keys, names }
     }
     fn is_excluded(&self, dir: &Path, key: &str) -> bool {
+        // DupeLens's own holding area is never scanned (its files are removed duplicates, kept for restore).
+        if dir.file_name().map(|n| n == crate::holding::HOLDING_DIR).unwrap_or(false) {
+            return true;
+        }
         if self.full_keys.iter().any(|k| is_under(key, k)) {
             return true;
         }

@@ -12,6 +12,8 @@ pub const SIG_SIDE: usize = 16;
 pub const ANALYSIS_VERSION: &str = "2";
 const MAX_ALLOC: u64 = 768 * 1024 * 1024;
 const MAX_DIM: u32 = 40_000;
+const BIG_PIXELS: u64 = 24_000_000;
+static BIG_DECODE: std::sync::Mutex<()> = std::sync::Mutex::new(());
 
 fn img_err(path: &Path, e: impl std::fmt::Display) -> Error {
     Error::Image { path: path.to_path_buf(), message: e.to_string() }
@@ -115,6 +117,10 @@ pub fn decode_oriented(path: &Path) -> Result<DynamicImage> {
     reader.limits(limits);
     let mut decoder = reader.into_decoder().map_err(|e| img_err(path, e))?;
     let orientation = decoder.orientation().unwrap_or(image::metadata::Orientation::NoTransforms);
+    // A full decode of a very large picture (e.g. a 40 MB TIFF/PNG, 50+ megapixels) needs hundreds of MB.
+    // Only one such decode runs at a time, so several workers cannot exhaust a small PC's memory.
+    let (w, h) = decoder.dimensions();
+    let _gate = if (w as u64) * (h as u64) > BIG_PIXELS { Some(BIG_DECODE.lock().unwrap_or_else(|e| e.into_inner())) } else { None };
     let mut img = DynamicImage::from_decoder(decoder).map_err(|e| img_err(path, e))?;
     img.apply_orientation(orientation);
     Ok(img)

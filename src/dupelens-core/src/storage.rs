@@ -60,6 +60,54 @@ pub fn is_rotational(path: &Path) -> Option<bool> {
     }
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Location {
+    /// A fixed drive of this PC: Windows keeps a Recycle Bin here.
+    LocalFixed,
+    /// USB stick / memory card: usually no Recycle Bin.
+    Removable,
+    /// Network share or mapped network drive: Windows deletes immediately, there is no Recycle Bin.
+    Network,
+    Other,
+}
+
+/// Path as the Windows shell expects it (`\\?\UNC\srv\share\x` -> `\\srv\share\x`, `\\?\C:\x` -> `C:\x`).
+pub fn shell_path(p: &Path) -> PathBuf {
+    let s = p.to_string_lossy();
+    if let Some(rest) = s.strip_prefix(r"\\?\UNC\") {
+        PathBuf::from(format!(r"\\{rest}"))
+    } else if let Some(rest) = s.strip_prefix(r"\\?\") {
+        PathBuf::from(rest)
+    } else {
+        p.to_path_buf()
+    }
+}
+
+pub fn location_kind(path: &Path) -> Location {
+    use windows_sys::Win32::Storage::FileSystem::GetDriveTypeW;
+    let s = shell_path(path).to_string_lossy().to_string();
+    if s.starts_with(r"\\") {
+        return Location::Network;
+    }
+    let b = s.as_bytes();
+    if b.len() < 2 || b[1] != b':' {
+        return Location::Other;
+    }
+    let root: Vec<u16> = std::ffi::OsStr::new(&format!("{}:\\", &s[..1])).encode_wide().chain(Some(0)).collect();
+    // SAFETY: `root` is a valid NUL-terminated wide string; the call only reads it.
+    match unsafe { GetDriveTypeW(root.as_ptr()) } {
+        2 => Location::Removable,
+        3 => Location::LocalFixed,
+        4 => Location::Network,
+        _ => Location::Other,
+    }
+}
+
+/// True only where the Windows Recycle Bin really keeps deleted files.
+pub fn recycle_bin_supported(path: &Path) -> bool {
+    location_kind(path) == Location::LocalFixed
+}
+
 /// Auto policy for concurrent file reads: 1 if any root is on a spinning disk, 2 if unknown, else 4.
 pub fn recommended_io_threads(roots: &[PathBuf]) -> usize {
     let mut n = 4usize;

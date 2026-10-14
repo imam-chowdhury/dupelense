@@ -216,7 +216,7 @@ fn cancellation_stops_and_a_new_scan_completes() {
 }
 
 fn groups_for_actions(out: &ScanOutcome) -> Vec<PlanGroup<'_>> {
-    out.exact_groups.iter().map(|g| PlanGroup { id: g.id, exact: true, files: &g.files }).collect()
+    out.exact_groups.iter().map(|g| PlanGroup { id: g.id, exact: true, verified_now: true, files: &g.files }).collect()
 }
 
 #[test]
