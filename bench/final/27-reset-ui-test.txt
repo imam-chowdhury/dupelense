@@ -1,0 +1,11 @@
+﻿A1 after scan: Exact duplicates, 1 | Similar files
+A2 after Clear results: nav=[Exact duplicates | Similar files] empty-text=No exact duplicates to show. Run a scan from the Scan page.
+A3 after a second scan: Exact duplicates, 1 | Similar files
+A4 after restart with remember OFF: nav=[Exact duplicates | Similar files] banners=
+B1 restart with remember ON: nav=[Exact duplicates, 1 | Similar files]
+B2 banner: Results from your last session. You can still remove from here (every file is re-checked first), or scan again.
+B3 after Clear results: nav=[Exact duplicates | Similar files]
+B4 restart after clearing (remember ON): nav=[Exact duplicates | Similar files]
+C1 before: folders=1
+C2 scanned: Exact duplicates, 1 | Similar files
+C3 after Start fresh: nav=[Exact duplicates | Similar files] folders=0 startscan-enabled=False

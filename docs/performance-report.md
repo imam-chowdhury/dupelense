@@ -176,6 +176,33 @@ Only the first 90 s of a track are decoded, so a 3-4 minute song costs the same 
 policy of D-025 applies to the reading), very different track lengths, real recorded music (the test songs are synthetic; the end-to-end test
 with real codecs is in `test-report.md`).
 
+## The same video in different files (v0.7.0, measured 2026-10-15)
+
+Same machine (i7-12700K, SSD, 10 FFmpeg runs at a time, FFmpeg 8.1 "full" build). Set of 220 videos of 30 s: 60 videos each as 720p H.264,
+480p H.264 and 360p MPEG-4 in AVI, plus 40 unrelated 720p clips (`tools\gen-video-bench.py 60 40 30`, 227 MB). Raw output:
+`bench\final\25-video-benchmark.txt`.
+
+| | result |
+|---|---|
+| groups | **60 = the 60 planted families; none of the 40 unrelated clips grouped; no planted copy missing** |
+| first scan (all 220 videos watched, 12 frames each) | **29-30 s** (about 7.4 videos a second; about 0.8 s of one core per video plus 0.1 s to read the header) |
+| cached rescan | 0.23 s (nothing is decoded again) |
+
+How the speed was reached (same set): first version, where the one-thread limit reached only the first of the 12 inputs, 60-68 s; one decoder
+thread per input 38 s; plus
+skipping non-reference frames while seeking (`-skip_frame noref`) 30 s. `-skip_frame bidir` gave 27 s but dropped some MPEG-4 copies to 67 %, so
+it is not used. Hardware decoding (`-hwaccel auto`) was slower for single short seeks (2.6 s against 0.9 s for one video).
+
+Accuracy checks beyond the planted set: 4,950 pairs of unrelated videos from the 100 distinct clips, 0 at 50 % or more (the first method,
+64-bit picture hashes, gave 86 such pairs and was replaced); real footage from this PC (five videos, 1080p and 720 x 1280 clips, 10-120 s)
+re-encoded to 360p H.264 crf 35, HEVC crf 32 and VP9 480p crf 40: every re-encode scored 92-100 % (92 % where one of the twelve frames
+correlated lower) with frame correlations of 0.97-1.00, and no unrelated pair of the real videos scored above 0; a re-export of one real video
+(`export.mp4`, `original.mp4`) was recognised as the same video.
+
+Not measured: libraries of thousands of videos, long films (a 2-hour 4K film needs more decoding per seek than a 30 s clip, so scans of
+such files are slower per file), network drives, hard disks (seeking inside many files is slower there), videos from phones with variable
+frame rates, interlaced or 10-bit video, and speed relative to other tools.
+
 ## Reproduce
 
 `tools\run-final-benchmarks.ps1` (everything), or the individual scripts `bench-engine.ps1`, `bench-app.ps1`,

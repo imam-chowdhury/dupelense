@@ -2,6 +2,7 @@
 //! (-> analyse -> match). All state lives in the SQLite index; stages stream bounded pages.
 
 use crate::audio;
+use crate::video;
 use crate::docsim;
 use crate::doctext;
 use crate::hashing::{self, files_identical, hex, Hash32, BUF_SIZE};
@@ -442,6 +443,12 @@ fn run_inner(store: &Store, cfg: &ScanConfig, cancel: &CancelToken, gen: i64, ou
     if let Some(ac) = &cfg.audio_similarity {
         audio_stage(store, cfg, ac, cancel, gen, out, rep)?;
     }
+    if let Some(vc) = &cfg.video_similarity {
+        match cfg.ffmpeg.as_deref().filter(|p| p.is_file()) {
+            Some(ff) => video_stage(store, cfg, ff, vc, cancel, gen, out, rep)?,
+            None => push_issue(out, rep, PathBuf::from("ffmpeg.exe"), "FFmpeg was not found, so videos were not compared by what they show".into()),
+        }
+    }
     rep.emit(Phase::Finalize, 1, 1, 0, 0, None, true);
     Ok(())
 }
@@ -658,7 +665,7 @@ fn document_stage(store: &Store, cfg: &ScanConfig, dc: &DocSimilarityConfig, can
             }
         }
         if files.len() > 1 {
-            out.similar_groups.push(SimilarGroup { id: 0, threshold: dc.min_percent as u32, max_distance: 0, files, basis: SimilarBasis::Text, text_percent: Some(g.min_percent), audio_percent: None });
+            out.similar_groups.push(SimilarGroup { id: 0, threshold: dc.min_percent as u32, max_distance: 0, files, basis: SimilarBasis::Text, text_percent: Some(g.min_percent), audio_percent: None, video_percent: None });
         }
     }
     for (i, g) in out.similar_groups.iter_mut().enumerate() {
@@ -747,7 +754,91 @@ fn audio_stage(store: &Store, cfg: &ScanConfig, ac: &AudioSimilarityConfig, canc
             }
         }
         if files.len() > 1 {
-            out.similar_groups.push(SimilarGroup { id: 0, threshold: ac.min_percent as u32, max_distance: 0, files, basis: SimilarBasis::Audio, text_percent: None, audio_percent: Some(g.min_percent) });
+            out.similar_groups.push(SimilarGroup { id: 0, threshold: ac.min_percent as u32, max_distance: 0, files, basis: SimilarBasis::Audio, text_percent: None, audio_percent: Some(g.min_percent), video_percent: None });
+        }
+    }
+    for (i, g) in out.similar_groups.iter_mut().enumerate() {
+        g.id = i as u64 + 1;
+    }
+    Ok(())
+}
+
+enum VidRes {
+    Ok(video::VideoPrint),
+    Short,
+    Fail(String),
+    Unstable,
+    Cancelled,
+}
+
+/// Look at the scan's videos with FFmpeg and group the ones that are the same video.
+#[allow(clippy::too_many_arguments)]
+fn video_stage(store: &Store, cfg: &ScanConfig, ffmpeg: &std::path::Path, vc: &VideoSimilarityConfig, cancel: &CancelToken, gen: i64, out: &mut ScanOutcome, rep: &mut Reporter) -> Result<()> {
+    let (total, bytes_total) = store.video_workload(gen)?;
+    let (mut done, mut bytes_done) = (0u64, 0u64);
+    store.begin()?;
+    let r = run_pool(
+        cfg.cpu_threads,
+        cancel,
+        paged(|after, n| store.rows_needing_video(gen, after, n)),
+        |row: FileRow, _sc| {
+            if cancel.is_cancelled() {
+                return (row, VidRes::Cancelled);
+            }
+            let before = stat(&row.path).ok();
+            let res = match video::fingerprint_file(ffmpeg, &row.path) {
+                Ok(p) => match (before, stat(&row.path)) {
+                    (Some(b), Ok(a)) if b == a && b.size == row.size && b.mtime_ns == row.mtime_ns => VidRes::Ok(p),
+                    _ => VidRes::Unstable,
+                },
+                Err(video::VideoError::TooShort) => VidRes::Short,
+                Err(e) => VidRes::Fail(e.to_string()),
+            };
+            (row, res)
+        },
+        |(row, res)| {
+            done += 1;
+            bytes_done += row.size;
+            match res {
+                VidRes::Ok(p) => {
+                    store.set_video(row.id, 1, Some(&p))?;
+                    out.stats.video_read += 1;
+                }
+                VidRes::Short => {
+                    store.set_video(row.id, 2, None)?;
+                    out.stats.video_short += 1;
+                }
+                VidRes::Fail(m) => {
+                    store.set_video(row.id, 4, None)?;
+                    out.stats.video_failed += 1;
+                    push_issue(out, rep, row.path.clone(), m);
+                }
+                VidRes::Unstable => {
+                    out.stats.unstable += 1;
+                    push_issue(out, rep, row.path.clone(), "Changed while it was being read; skipped".into());
+                }
+                VidRes::Cancelled => {}
+            }
+            rep.emit(Phase::Video, done, total, bytes_done, bytes_total, Some(row.path.to_string_lossy().to_string()), false);
+            Ok(())
+        },
+    );
+    store.commit()?;
+    r?;
+    rep.emit(Phase::Video, total, total, bytes_total, bytes_total, None, true);
+
+    let items: Vec<video::VideoItem> = store.video_inputs(gen)?.into_iter().map(|(id, print)| video::VideoItem { id, print }).collect();
+    let groups = video::find_groups(&items, vc.min_percent, cancel)?;
+    rep.emit(Phase::Match, items.len() as u64, items.len() as u64, 0, 0, None, true);
+    for g in groups {
+        let mut files = vec![];
+        for &m in &g.members {
+            if let Some(row) = store.file_by_id(items[m].id)? {
+                files.push(gf(&row, None));
+            }
+        }
+        if files.len() > 1 {
+            out.similar_groups.push(SimilarGroup { id: 0, threshold: vc.min_percent as u32, max_distance: 0, files, basis: SimilarBasis::Video, text_percent: None, audio_percent: None, video_percent: Some(g.min_percent) });
         }
     }
     for (i, g) in out.similar_groups.iter_mut().enumerate() {
@@ -817,7 +908,7 @@ fn similarity_stage(store: &Store, cfg: &ScanConfig, sim: &SimilarityConfig, can
             }
         }
         if files.len() > 1 {
-            sg.push(SimilarGroup { id: 0, threshold: sim.threshold, max_distance: g.max_distance, files, basis: SimilarBasis::Picture, text_percent: None, audio_percent: None });
+            sg.push(SimilarGroup { id: 0, threshold: sim.threshold, max_distance: g.max_distance, files, basis: SimilarBasis::Picture, text_percent: None, audio_percent: None, video_percent: None });
         }
     }
     for (i, g) in sg.iter_mut().enumerate() {

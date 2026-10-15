@@ -1,0 +1,41 @@
+﻿# dir=bench\video-bench similar=false io_threads=4 (auto would be 4) rotational=Some(false)
+first_scan	run=1	28.167s	files=220	exact_groups=0	similar_groups=60	bytes_read=0	hashed_fresh=0	unreadable=0	docs_read=0	audio_read=0	video_read=220
+  phase Enumerate	0.000s
+  phase Reconcile	0.001s
+  phase Identify	0.001s
+  phase PartialHash	0.001s
+  phase FullHash	0.001s
+  phase Verify	1.149s
+  phase Video	27.009s
+  phase Match	0.004s
+  phase Finalize	0.000s
+cached_rescan	run=1	0.231s	files=220	exact_groups=0	similar_groups=60	bytes_read=0	hashed_fresh=0	unreadable=0	docs_read=0	audio_read=0	video_read=0
+  phase Enumerate	0.009s
+  phase Reconcile	0.002s
+  phase Identify	0.002s
+  phase PartialHash	0.001s
+  phase FullHash	0.001s
+  phase Verify	0.003s
+  phase Video	0.205s
+  phase Match	0.004s
+  phase Finalize	0.000s
+first_scan	run=2	29.129s	files=220	exact_groups=0	similar_groups=60	bytes_read=0	hashed_fresh=0	unreadable=0	docs_read=0	audio_read=0	video_read=220
+  phase Enumerate	0.001s
+  phase Reconcile	0.002s
+  phase Identify	0.002s
+  phase PartialHash	0.001s
+  phase FullHash	0.001s
+  phase Verify	1.416s
+  phase Video	27.697s
+  phase Match	0.004s
+  phase Finalize	0.000s
+cached_rescan	run=2	0.232s	files=220	exact_groups=0	similar_groups=60	bytes_read=0	hashed_fresh=0	unreadable=0	docs_read=0	audio_read=0	video_read=0
+  phase Enumerate	0.009s
+  phase Reconcile	0.002s
+  phase Identify	0.002s
+  phase PartialHash	0.001s
+  phase FullHash	0.001s
+  phase Verify	0.004s
+  phase Video	0.205s
+  phase Match	0.004s
+  phase Finalize	0.000s

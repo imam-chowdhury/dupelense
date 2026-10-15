@@ -33,6 +33,7 @@ pub enum Phase {
     Decode,
     Documents,
     Audio,
+    Video,
     Match,
     Finalize,
 }
@@ -49,6 +50,7 @@ impl Phase {
             Phase::Decode => "Analysing pictures",
             Phase::Documents => "Reading document text",
             Phase::Audio => "Listening to audio",
+            Phase::Video => "Watching videos",
             Phase::Match => "Finding similar files",
             Phase::Finalize => "Finishing",
         }
@@ -105,6 +107,18 @@ impl Default for AudioSimilarityConfig {
     }
 }
 
+/// How many of their sampled frames two videos must share (percent) to count as the same video.
+#[derive(Clone, Copy, Debug, Serialize, Deserialize)]
+pub struct VideoSimilarityConfig {
+    pub min_percent: u8,
+}
+
+impl Default for VideoSimilarityConfig {
+    fn default() -> Self {
+        Self { min_percent: 75 }
+    }
+}
+
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct ScanConfig {
     pub roots: Vec<PathBuf>,
@@ -126,6 +140,12 @@ pub struct ScanConfig {
     /// Also match tracks that are the same recording (None = off).
     #[serde(default)]
     pub audio_similarity: Option<AudioSimilarityConfig>,
+    /// Also match videos that are the same video (None = off). Needs `ffmpeg`.
+    #[serde(default)]
+    pub video_similarity: Option<VideoSimilarityConfig>,
+    /// FFmpeg program used to look at videos.
+    #[serde(default)]
+    pub ffmpeg: Option<PathBuf>,
     /// Program that understands `--extract-text <file>`; PDFs are read by it with a time limit. None = read in this process.
     #[serde(default)]
     pub text_helper: Option<PathBuf>,
@@ -172,6 +192,8 @@ impl Default for ScanConfig {
             physical_order: false,
             doc_similarity: None,
             audio_similarity: None,
+            video_similarity: None,
+            ffmpeg: None,
             text_helper: None,
             walk_threads: 1,
             follow_links: false,
@@ -233,6 +255,9 @@ pub struct SimilarGroup {
     /// Audio groups: the weakest match inside the group, in percent of the sound.
     #[serde(default)]
     pub audio_percent: Option<u8>,
+    /// Video groups: the weakest match inside the group, in percent of the sampled frames.
+    #[serde(default)]
+    pub video_percent: Option<u8>,
 }
 
 /// How a similar group was found.
@@ -245,6 +270,8 @@ pub enum SimilarBasis {
     Text,
     /// Tracks that are the same recording.
     Audio,
+    /// Videos that are the same video.
+    Video,
 }
 
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
@@ -279,6 +306,12 @@ pub struct ScanStats {
     pub audio_unsupported: u64,
     /// Tracks that could not be read.
     pub audio_failed: u64,
+    /// Videos that were fingerprinted.
+    pub video_read: u64,
+    /// Videos shorter than the minimum length.
+    pub video_short: u64,
+    /// Videos that could not be read.
+    pub video_failed: u64,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]

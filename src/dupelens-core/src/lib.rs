@@ -23,6 +23,7 @@ pub mod store;
 pub mod thumbs;
 pub mod tidy;
 pub mod types;
+pub mod video;
 pub mod walk;
 
 pub use error::{Error, Result};

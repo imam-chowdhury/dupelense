@@ -519,6 +519,7 @@ component ResultsPage inherits Rectangle {
     callback toggle-current();
     callback clean-all();
     callback rescan();
+    callback clear-results();
     changed cols => { root.cols-changed(self.cols); }
     init => { root.cols-changed(self.cols); }
 
@@ -539,6 +540,7 @@ component ResultsPage inherits Rectangle {
                     spacing: 10px;
                     Text { text: root.banner; color: #78350f; vertical-alignment: center; overflow: elide; horizontal-stretch: 1; }
                     VerticalLayout { alignment: center; Button { text: "Scan again"; height: 30px; clicked => { root.rescan(); } } }
+                    VerticalLayout { alignment: center; Button { text: "Clear results"; height: 30px; clicked => { root.clear-results(); } } }
                 }
             }
             Rectangle {
@@ -563,6 +565,7 @@ component ResultsPage inherits Rectangle {
                 Button { text: "Mark extra copies"; clicked => { root.apply-rule(); } enabled: root.can-act; }
                 Button { text: "Review and remove all extra copies…"; primary: true; clicked => { root.clean-all(); } enabled: root.can-act; accessible-label: "Mark all extra copies and open the review before removing"; }
                 Button { text: "Unmark all"; clicked => { root.clear-selection(); } enabled: root.has-selection; }
+                Button { text: "Clear results"; clicked => { root.clear-results(); } enabled: root.model.length > 0; }
                 Rectangle { horizontal-stretch: 1; }
                 Text { text: "Click a file to preview · double-click to open"; font-size: 11px; color: Palette.foreground; opacity: 0.6; vertical-alignment: center; }
             }
@@ -766,6 +769,12 @@ export component AppWindow inherits Window {
     in-out property <int> docs-strictness: 1;
     in-out property <bool> audio-similar-on: false;
     in-out property <int> audio-strictness: 1;
+    in-out property <bool> video-similar-on: false;
+    in-out property <int> video-strictness: 1;
+    in-out property <bool> ffmpeg-found: false;
+    in-out property <bool> remember-results: false;
+    callback clear-results();
+    callback start-fresh();
     in property <string> cmp-left-note;
     in property <string> cmp-right-note;
     in-out property <bool> kind-pictures: true;
@@ -888,12 +897,42 @@ export component AppWindow inherits Window {
                 padding: 20px;
                 spacing: 12px;
 
-                if root.page == 0: ScrollView {
+                if root.page == 0: VerticalLayout {
+                    spacing: 12px;
+                    HorizontalLayout {
+                        spacing: 16px;
+                        padding-right: 12px;
+                        VerticalLayout {
+                            spacing: 6px;
+                            Heading { text: "Find duplicate files"; }
+                            Hint { text: "Choose folders, then scan. Nothing is changed or removed until you review a list of exact actions and confirm."; }
+                            if root.last-scan-text != "": Text { text: root.last-scan-text; color: Palette.foreground; opacity: 0.75; font-size: 12px; }
+                        }
+                        VerticalLayout {
+                            alignment: center;
+                            HorizontalLayout {
+                                spacing: 10px;
+                                if !root.busy: Button { text: "Start fresh"; clicked => { root.start-fresh(); } }
+                                if !root.busy: Button { text: "Start scan"; primary: true; enabled: root.folders.length > 0; clicked => { root.start-scan(); } }
+                                if root.busy: Button { text: root.stopping ? "Stopping…" : "Cancel scan"; enabled: !root.stopping; clicked => { root.cancel-scan(); } }
+                            }
+                        }
+                    }
+                    ScrollView {
                     VerticalLayout {
                         spacing: 14px;
                         padding-right: 12px;
-                        Heading { text: "Find duplicate files"; }
-                        Hint { text: "Choose folders, then scan. Nothing is changed or removed until you review a list of exact actions and confirm."; }
+                        if root.busy || root.scan-summary != "": Card {
+                            VerticalLayout {
+                                padding: 14px;
+                                spacing: 6px;
+                                Text { text: root.busy ? root.phase-text : "Last scan"; font-weight: 700; color: Palette.foreground; }
+                                if root.busy: ProgressIndicator { progress: root.progress; indeterminate: root.progress < 0; }
+                                Text { text: root.busy ? root.progress-text : root.scan-summary; color: Palette.foreground; wrap: word-wrap; }
+                                if root.busy: Text { text: root.current-file; color: Palette.foreground; opacity: 0.65; font-size: 12px; overflow: elide; }
+                                if root.issue-count > 0 && !root.busy: Button { text: root.issue-count + " files had problems — show details"; clicked => { root.show-issues(); } }
+                            }
+                        }
                         Card {
                             VerticalLayout {
                                 padding: 14px;
@@ -999,27 +1038,16 @@ export component AppWindow inherits Window {
                                     ComboBox { model: ["Very close (90% of the sound or more)", "Close (75% or more)", "Loose (50% or more)"]; current-index <=> root.audio-strictness; selected(v) => { root.settings-changed(); } enabled: !root.busy; min-width: 280px; accessible-label: "How alike tracks must be"; }
                                 }
                                 if root.audio-similar-on: Hint { text: "Listens to the first 90 seconds of each MP3, FLAC, M4A/AAC, OGG, WAV or AIFF track and groups tracks that are the same recording, whatever the format, bitrate or volume. Tracks must be about the same length. WMA, APE and Opus files cannot be read. Keep Audio ticked above."; }
+                                CheckBox { text: "Also find the same video in different files (re-encoded, resized or another format)"; checked <=> root.video-similar-on; enabled: !root.busy && root.ffmpeg-found; toggled => { root.settings-changed(); } }
+                                if root.video-similar-on: HorizontalLayout {
+                                    spacing: 12px;
+                                    Text { text: "How alike"; vertical-alignment: center; color: Palette.foreground; }
+                                    ComboBox { model: ["Very close (90% of the picture or more)", "Close (75% or more)", "Loose (60% or more)"]; current-index <=> root.video-strictness; selected(v) => { root.settings-changed(); } enabled: !root.busy; min-width: 280px; accessible-label: "How alike videos must be"; }
+                                }
+                                if !root.ffmpeg-found: Hint { text: "This needs the free FFmpeg program, which DupeLens does not include. Install it (open a terminal and type: winget install Gyan.FFmpeg) or put ffmpeg.exe in an \"ffmpeg\" folder next to dupelens.exe, then restart DupeLens."; }
+                                if root.ffmpeg-found && root.video-similar-on: Hint { text: "Looks at 12 pictures spread through each video and groups videos that show the same thing, whatever the size, quality, codec or container. Videos must be about the same length. Keep Videos ticked above. Slower than the other options: a fraction of a second to a few seconds per video."; }
                                 CheckBox { text: "Re-read every file instead of trusting earlier results"; checked <=> root.full-verify; enabled: !root.busy; toggled => { root.settings-changed(); } }
                                 Hint { text: "Normally, files that have not changed since the last scan are not read again. Turn this on for a full check."; }
-                            }
-                        }
-                        HorizontalLayout {
-                            spacing: 12px;
-                            alignment: start;
-                            height: 40px;
-                            if !root.busy: Button { text: "Start scan"; primary: true; enabled: root.folders.length > 0; clicked => { root.start-scan(); } }
-                            if root.busy: Button { text: root.stopping ? "Stopping…" : "Cancel scan"; enabled: !root.stopping; clicked => { root.cancel-scan(); } }
-                            Text { text: root.last-scan-text; vertical-alignment: center; color: Palette.foreground; opacity: 0.75; }
-                        }
-                        if root.busy || root.scan-summary != "": Card {
-                            VerticalLayout {
-                                padding: 14px;
-                                spacing: 6px;
-                                Text { text: root.busy ? root.phase-text : "Last scan"; font-weight: 700; color: Palette.foreground; }
-                                if root.busy: ProgressIndicator { progress: root.progress; indeterminate: root.progress < 0; }
-                                Text { text: root.busy ? root.progress-text : root.scan-summary; color: Palette.foreground; wrap: word-wrap; }
-                                if root.busy: Text { text: root.current-file; color: Palette.foreground; opacity: 0.65; font-size: 12px; overflow: elide; }
-                                if root.issue-count > 0 && !root.busy: Button { text: root.issue-count + " files had problems — show details"; clicked => { root.show-issues(); } }
                             }
                         }
                         Card {
@@ -1050,6 +1078,8 @@ export component AppWindow inherits Window {
                         }
                     }
                 }
+                }
+
 
                 if root.page == 1: ResultsPage {
                     title: "Exact duplicates";
@@ -1079,6 +1109,7 @@ export component AppWindow inherits Window {
                     apply-rule => { root.apply-rule(); }
                     clean-all => { root.clean-all(); }
                     rescan => { root.page = 0; root.page-changed(0); root.start-scan(); }
+                    clear-results => { root.clear-results(); }
                     clear-selection => { root.clear-selection(); }
                     review => { root.review(); }
                     reveal => { root.reveal(); }
@@ -1090,10 +1121,10 @@ export component AppWindow inherits Window {
 
                 if root.page == 2: ResultsPage {
                     title: "Similar files";
-                    explainer: "These are NOT identical files. Pictures that look alike (resized, re-saved or rotated), documents with (almost) the same words and tracks that are the same recording. Compare them before removing anything.";
+                    explainer: "These are NOT identical files. Pictures that look alike (resized, re-saved or rotated), documents with (almost) the same words, tracks that are the same recording and videos that show the same thing. Compare them before removing anything.";
                     summary: root.similar-summary;
                     banner: root.similar-banner;
-                    empty-text: root.busy ? "Scanning…" : "No similar files to show. Turn on “Also find similar pictures”, “…documents with the same text” or “…the same song” on the Scan page and scan again.";
+                    empty-text: root.busy ? "Scanning…" : "No similar files to show. Turn on “Also find similar pictures”, “…documents with the same text”, “…the same song” or “…the same video” on the Scan page and scan again.";
                     model: root.similar-model;
                     selection-text: root.selection-text;
                     has-selection: root.has-selection;
@@ -1115,6 +1146,7 @@ export component AppWindow inherits Window {
                     apply-rule => { root.apply-rule(); }
                     clean-all => { root.clean-all(); }
                     rescan => { root.page = 0; root.page-changed(0); root.start-scan(); }
+                    clear-results => { root.clear-results(); }
                     clear-selection => { root.clear-selection(); }
                     review => { root.review(); }
                     reveal => { root.reveal(); }
@@ -1148,6 +1180,7 @@ export component AppWindow inherits Window {
                         height: 34px;
                         Button { text: "Mark all copies"; enabled: root.folder-matches.length > 0 && !root.busy; clicked => { root.folder-mark-all(); } }
                         Button { text: "Unmark all"; enabled: root.has-selection; clicked => { root.folder-unmark-all(); } }
+                        Button { text: "Clear results"; enabled: root.folder-matches.length > 0 && !root.busy; clicked => { root.clear-results(); } }
                         Rectangle { horizontal-stretch: 1; }
                         Text { text: root.folder-matches-busy ? "Looking for duplicate folders…" : ""; font-size: 12px; color: Palette.foreground; opacity: 0.7; vertical-alignment: center; }
                     }
@@ -1278,6 +1311,15 @@ export component AppWindow inherits Window {
                                     Text { text: f; vertical-alignment: center; color: Palette.foreground; overflow: elide; horizontal-stretch: 1; }
                                     Button { text: "Remove"; clicked => { root.remove-exclusion(i); } accessible-label: "Stop excluding " + f; }
                                 }
+                            }
+                        }
+                        Card {
+                            VerticalLayout {
+                                padding: 14px;
+                                spacing: 8px;
+                                Text { text: "Results"; font-weight: 700; color: Palette.foreground; }
+                                CheckBox { text: "Remember the results when I close DupeLens"; checked <=> root.remember-results; toggled => { root.settings-changed(); } }
+                                Hint { text: "Off (recommended): every start is clean and nothing from an old scan is shown. Scans are still quick the second time, because DupeLens remembers what it learned about your files (the \"Index\" shown at the bottom left), not the results. \"Clear results\" and \"Start fresh\" are on the pages that show results and on the Scan page."; }
                             }
                         }
                         Card {

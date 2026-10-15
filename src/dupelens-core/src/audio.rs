@@ -269,12 +269,15 @@ pub struct AudioGroup {
     pub min_percent: u8,
 }
 
-struct Dsu {
+pub(crate) struct Dsu {
     parent: Vec<usize>,
 }
 
 impl Dsu {
-    fn find(&mut self, x: usize) -> usize {
+    pub(crate) fn new(n: usize) -> Self {
+        Dsu { parent: (0..n).collect() }
+    }
+    pub(crate) fn find(&mut self, x: usize) -> usize {
         let mut r = x;
         while self.parent[r] != r {
             r = self.parent[r];
@@ -287,7 +290,7 @@ impl Dsu {
         }
         r
     }
-    fn union(&mut self, a: usize, b: usize) {
+    pub(crate) fn union(&mut self, a: usize, b: usize) {
         let (ra, rb) = (self.find(a), self.find(b));
         if ra != rb {
             self.parent[ra.max(rb)] = ra.min(rb);

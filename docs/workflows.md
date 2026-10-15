@@ -47,6 +47,20 @@ Status of each original behaviour is in `feature-matrix.md`; evidence IDs refer 
    *Similar files* page, headed "Same recording · different file" and "About N% of the sound is the same"; the details panel and the
    comparison show length, sample rate and channels. Tracks must be about the same length (within 6 %), so a remix, a live version or a
    cover is not grouped. Tracks under 15 seconds, damaged files and WMA/APE/Opus files are skipped and counted in the scan summary.
+   **The same video in different files** (Scan page, "Also find the same video in different files", "How alike" 90 / 75 / 60 %; keep *Videos*
+   ticked; needs the free FFmpeg program, which DupeLens does not include): twelve pictures spread through every video are compared, so a
+   video that was re-encoded, resized, saved in another container (MP4, MKV, AVI, WebM, MOV...), given a semi-transparent watermark or made brighter is grouped with
+   the original. Groups appear on *Similar files* as "Same video · different file" / "About N% of the picture is the same"; the cards, the
+   details panel and the comparison show a frame of each video. Videos must be about the same length (within 2 %), so a trimmed or extended
+   version is not grouped. If FFmpeg is not found the option is greyed out and says how to install it (`winget install Gyan.FFmpeg`, or put
+   `ffmpeg.exe` into an `ffmpeg` folder next to `dupelens.exe`).
+   **Starting clean** (v0.7.1): DupeLens does not bring back old results by itself. Every start is clean, and a second scan of the same
+   folders is still quick because it remembers what it learned about the files (the "Index" at the bottom left), not the results. To
+   keep the results between sessions, tick *Settings > Results > Remember the results when I close DupeLens*; they then return at the
+   next start, marked "From last session". *Clear results* (on the Exact, Similar and Duplicate folders pages and in the last-session
+   banner) empties the lists, the ticks and the saved copy; *Start fresh* (Scan page, next to *Start scan*) does that and also empties
+   the list of folders to scan and puts the options of the Scan page back to their defaults. Neither touches any file on disk; protected
+   folders, excluded folders and the Settings page stay as they are.
 2. *Start scan*. Progress is phase-based and honest: finding files, comparing with the previous scan, checking which files
    are the same on disk, checking file starts and ends, reading whole files, confirming identical content, (analysing
    pictures, finding similar pictures). Each phase shows counts and bytes; *Cancel scan* stops within milliseconds.

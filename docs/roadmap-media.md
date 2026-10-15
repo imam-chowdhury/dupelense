@@ -84,7 +84,7 @@ Nobody can honestly say "the best" without a public comparison. Proposal:
 | B. Duplicate folders + protected folders (**done, v0.4.0**) | done | the biggest practical clean-up win |
 | C. PDF/Office text similarity (**done, v0.5.0**) | done | "same document, different file" |
 | D. Audio similarity (**done, v0.6.0**) | done | same song in different formats |
-| E. Video similarity (Media Foundation first) | 8-12 days | re-encoded/resized videos |
+| E. Video similarity (**done, v0.7.0**, FFmpeg as an optional separate program) | done | re-encoded/resized videos |
 | F. NTFS-journal speed-up + benchmark vs other tools | 5-8 days | measured, publishable speed |
 
 Each step ships on its own behind its own checkbox and arrives with a ground-truth test set like the picture one (synthetic copies

@@ -1,7 +1,7 @@
-# Test report
+﻿# Test report
 
 Run: `cargo test --release --workspace` on the shipped configuration (static CRT). Raw output: `bench\final\01-cargo-test.txt`.
-Result (v0.6.0): **95 passed, 0 failed**. Fixtures are generated on the fly by `fixture-gen`, whose ground
+Result (v0.7.0): **103 passed, 0 failed**. Fixtures are generated on the fly by `fixture-gen`, whose ground
 truth is derived *by construction* and shares no code with the detector.
 
 ## Automated tests
@@ -74,6 +74,10 @@ identical to the engine's result (`bench\final\02-engine-matrix.txt`). Similarit
 | Audio engine (v0.6.0) | 5 unit tests on synthetic songs: the same song as 16/22/44/48 kHz, mono/stereo, louder/quieter, with noise and with a missing start is grouped; other songs are not; a short, a damaged and an unsupported file are counted; the sketch path used for libraries of more than 3,000,000 comparable pairs finds the same groups as the full comparison |
 | Audio in real codecs (v0.6.0) | 2 end-to-end tests: one recording as MP3 128 kbit/s, MP3 64 kbit/s 22 kHz mono, M4A 128 kbit/s, M4A 48 kHz louder and FLAC 22 kHz mono lands in one group (weakest link 100 %), two other songs in none, the byte-identical copy stands behind its twin, the Opus file, the damaged MP3 and the 3-byte file are counted, a rescan decodes nothing again |
 | Similar audio in the app (v0.6.0) | music folder of 5 formats of one song plus two other songs; scan with "same song in different files": "Similar files, 1", one group of 5 "Same recording · different file / About 100 % of the sound is the same", the preview shows "Audio file 0:20 · 44.1 kHz · stereo", the compare view shows it on both sides (`bench\final\23-audio-ui-test.txt`, screenshots 64-67) |
+| Video engine (v0.7.0) | 6 unit tests on synthetic fingerprints: re-encoded copies match, other videos do not, flat frames and too few informative frames never match, videos that hardly change are judged strictly, lengths must agree, the bucket path for huge libraries finds the same groups as the full comparison, FFmpeg's header text is understood |
+| Video in real codecs (v0.7.0, needs FFmpeg) | 2 end-to-end tests: one video rendered once and re-encoded as H.264 720p, H.264 360p crf 36, HEVC in MKV, VP9 in WebM, MPEG-4 in AVI, brightness and contrast changed, a semi-transparent watermark in a corner and the original lands in one group (weakest link 100 %); two other videos of the same length, a 2 s clip and a damaged file are not grouped and are counted; a rescan decodes nothing; a missing FFmpeg gives one clear message and no groups. Skipped when FFmpeg is not installed |
+| Similar video in the app (v0.7.0) | six videos (three forms of one, two of another, one unrelated): "Similar files, 2", "Same video · different file / About 100 % of the picture is the same", frames shown on the cards and in the compare view, the summary says "2 groups of the same video (6 videos watched)" (`bench\final\26-video-ui-test.txt`, screenshots 68-71) |
+| Starting clean (v0.7.1) | real app, three exact copies of a picture: scan -> "Exact duplicates, 1"; *Clear results* -> list empty and "No exact duplicates to show"; scan again, close, start again with the default setting -> nothing restored and no last-session banner; with "Remember results" on -> restored with the banner, *Clear results* in the banner empties it and a restart stays empty; *Start fresh* after a scan -> no results, no folders, Start scan disabled (`bench\final\27-reset-ui-test.txt`, screenshots 72-74) |
 | Document benchmark (v0.5.0) | 2,002 documents in 1.7 s, 503 groups as planted (`bench\final\22`, `performance-report.md`) |
 | 100,000-group synthetic list | loads, scrolls, applies a rule; see performance report for latencies |
 

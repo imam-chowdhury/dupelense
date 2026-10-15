@@ -182,3 +182,46 @@ D-029 (2026-10-15) The same song in different files (v0.6.0), step D of docs/roa
     pictures and documents only one representative of byte-identical copies takes part.
   - Why only the first 90 s: they identify a recording and bound the decoding cost per track; the all-pairs and sketch paths bound the matching cost.
   - Measured: see performance-report.md. Known weakness: see limitations.md (length rule, WMA/APE/Opus, sustained-tone music).
+
+D-030 (2026-10-15) The same video in different files (v0.7.0), step E of docs/roadmap-media.md.
+  - Decoder: FFmpeg as a separate, optional program (`ffmpeg.exe`), found next to dupelens.exe, in an `ffmpeg` folder there, in the usual
+    install folders, in WinGet's link folder or on the PATH (`video::locate_ffmpeg`, environment variable DUPELENS_FFMPEG overrides). It is
+    not bundled: the usual Windows builds are GPL builds, and shipping one would put GPL terms on the installer; calling an installed
+    program as a separate process does not. The option is disabled with an explanation when FFmpeg is missing. A bundled LGPL build as an
+    optional installer component remains possible later. Windows Media Foundation was not used: which containers and codecs it reads
+    depends on the Windows edition and installed extensions (HEVC, VP9, MKV), so results would differ from PC to PC; not measured.
+  - Fingerprint: `video.rs`. One FFmpeg run per video takes 12 frames at 8 % ... 92 % of its length (accurate seek per frame, one input
+    per frame, `-skip_frame noref`, `-skip_loop_filter all`, one decoder thread per input, no window), shrinks each to a 16 x 16 grey
+    thumbnail (256 bytes, 3 KB per video in the index, schema v8) and drops flat frames (standard deviation below 6). A second FFmpeg call
+    reads the header (length, size, codec). Measured per video: header 0.1 s + frames about 0.7 s of one core for a 30 s 720p H.264 clip.
+  - Matching: a pair is compared when the lengths agree within 2 % (at least 1.5 s); frame i of one video is compared with frame i of the
+    other by correlation of the thumbnails (insensitive to brightness and contrast); a frame "looks the same" at 0.93 or more (0.985 for
+    videos that hardly change); the score is the share of the frames that look the same, over the frames that carry information in both
+    videos (at least 6). Candidates: every length-compatible pair up to 3,000,000 of them, above that a bucket index on 16-bit parts of a
+    per-frame summary. Groups are connected components and show the weakest link. One representative of byte-identical copies takes part.
+  - Why correlation of thumbnails and not 64-bit picture hashes: the first version used two 64-bit hashes per frame (the picture finder's
+    kind). On smooth content it grouped unrelated videos (86 of 4,950 unrelated pairs at 50 % or more); with 16 x 16 correlation the same
+    set gives 0 of 4,950 while every re-encode stays above 0.97 (real footage, `bench/final/25-video-benchmark.txt`).
+  - Why `-skip_frame noref` and not `bidir`: `bidir` was another 10 % faster but dropped some MPEG-4/H.264 pairs to 67 % (the frame returned
+    after the seek was not the one asked for); `noref` lost nothing.
+  - Overlays: a bright opaque logo or a subtitle strip over smooth, low-contrast frames can push a genuine copy under the limit (seen in 2 of 8
+    runs of the codec test while its picture was still random). Ignoring the 20 worst-fitting cells of the thumbnail fixed that, but made
+    unrelated smooth videos match (7 of 4,950 unrelated pairs at 50 % or more, one pair at 100 %), so it was removed: a missed copy costs the
+    user a few megabytes, a wrong match can cost a file. Semi-transparent watermarks and brightness changes are matched; strong opaque
+    overlays are a known limit. The codec test uses a fixed picture (every FFmpeg source parameter given) so it is repeatable.
+  - UI: cards, details panel and compare view show a frame of each video when FFmpeg is present (`kinds::Category::has_preview`).
+  - Found while testing: the schema-v8 migration was added without raising `SCHEMA_VERSION`, so a saved index was refused as "newer than this
+    app understands"; the in-memory tests could not see it. Fixed before release.
+
+D-031 (2026-10-16) Starting clean: results are no longer remembered by default (v0.7.1).
+  - Problem reported by the owner: after a scan with no action taken, the next start showed the old results again, and scanning other
+    folders meant removing them first.
+  - `AppSettings::remember_results`, default off (also for existing settings files, which do not have the field). Off: nothing is written to
+    `last-outcome.json`, the file and the saved ticks are deleted at start-up and after every scan, and nothing is restored. On: the
+    behaviour of the earlier versions (results come back marked "From last session"; every file is re-checked before removal).
+  - "Clear results" (`Ctx::clear_results`): empties both result lists, the ticks, the duplicate-folder list, the saved copy and the summary
+    of the last scan; refused while a scan runs; no file is touched. "Start fresh" (`Ctx::start_fresh`) = clear results +
+    `AppSettings::reset_scan_choices` (folders to scan, unticked subfolders, kinds, similarity options and their strictness, minimum size,
+    full re-read); protected folders, excluded folders and the Settings page are kept on purpose (they are safety settings).
+  - The index of file fingerprints ("Index: N files remembered") is not the results and stays: it is what makes a second scan fast.
+  - Why not "forget everything": with the index a rescan reads almost nothing (cached rescans in performance-report.md); without it every scan would start from zero.

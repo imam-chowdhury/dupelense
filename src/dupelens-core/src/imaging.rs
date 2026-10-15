@@ -185,6 +185,11 @@ fn ahash_of(gray32: &[u8]) -> u64 {
     g.iter().fold(0u64, |h, &v| (h << 1) | (v as u32 > mean) as u64)
 }
 
+/// (dHash, aHash) of a 32 x 32 grey picture, upright only (video frames are never rotated).
+pub fn frame_hashes(gray32: &[u8]) -> (u64, u64) {
+    (dhash_of(gray32), ahash_of(gray32))
+}
+
 pub fn signature_from_gray(gray32: &[u8]) -> ([u64; 4], u64, Vec<u8>) {
     let mut dh = [0u64; 4];
     for (r, slot) in dh.iter_mut().enumerate() {

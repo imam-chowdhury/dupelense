@@ -222,7 +222,11 @@ fn spawn_thumb_worker(q: ThumbQueue, ui: Weak<AppWindow>) {
                 items = cv.wait(items).unwrap();
             }
         };
-        let res = dupelens_core::photo::card_thumbnail(&req.path, THUMB_SIDE).ok().map(|(w, h, d, _)| pixel_buffer(w, h, &d));
+        let res = if dupelens_core::kinds::category_of(&req.path) == dupelens_core::kinds::Category::Video {
+            dupelens_core::video::ffmpeg().and_then(|ff| dupelens_core::video::thumbnail_rgba(ff, &req.path, THUMB_SIDE).ok()).map(|(w, h, d)| pixel_buffer(w, h, &d))
+        } else {
+            dupelens_core::photo::card_thumbnail(&req.path, THUMB_SIDE).ok().map(|(w, h, d, _)| pixel_buffer(w, h, &d))
+        };
         let _ = ui.upgrade_in_event_loop(move |_| {
             if let Some(c) = ctx() {
                 c.thumb_ready(req.similar, req.g, req.f, req.file_id, res);
@@ -237,23 +241,29 @@ fn spawn_preview_worker(rx: Receiver<PreviewReq>, latest: Arc<[AtomicU64; 3]>, u
             if req.seq < latest[req.slot].load(Ordering::Relaxed) {
                 continue; // the user already asked for something else
             }
-            let picture = dupelens_core::kinds::category_of(&req.path).has_preview();
+            let cat = dupelens_core::kinds::category_of(&req.path);
+            let picture = cat.has_preview();
             let details = if !req.details {
                 None
-            } else if picture {
+            } else if cat == dupelens_core::kinds::Category::Picture {
                 dupelens_core::photo::photo_details(&req.path).ok()
             } else {
                 dupelens_core::photo::basic_details(&req.path).ok()
             };
             let (image, error) = if !picture || req.max == 0 {
                 (None, None)
+            } else if cat == dupelens_core::kinds::Category::Video {
+                match dupelens_core::video::ffmpeg().map(|ff| dupelens_core::video::thumbnail_rgba(ff, &req.path, req.max)) {
+                    Some(Ok((w, h, d))) => (Some(pixel_buffer(w, h, &d)), None),
+                    Some(Err(e)) => (None, Some(format!("No picture could be taken from this video ({e})."))),
+                    None => (None, None),
+                }
             } else {
                 match dupelens_core::imaging::thumbnail_rgba(&req.path, req.max) {
                     Ok((w, h, d)) => (Some(pixel_buffer(w, h, &d)), None),
                     Err(e) => (None, Some(friendly_error(&e))),
                 }
             };
-            let cat = dupelens_core::kinds::category_of(&req.path);
             let text = if picture {
                 None
             } else if cat == dupelens_core::kinds::Category::Document && dupelens_core::doctext::supports(&req.path) {
@@ -298,11 +308,11 @@ fn friendly_error(e: &dupelens_core::Error) -> String {
 }
 
 fn exact_view(g: &ExactGroup, stale: bool) -> GroupView {
-    GroupView { exact: true, size: g.size, verification: Some(g.verification.clone()), max_distance: 0, stale, files: g.files.clone(), text_percent: None, audio_percent: None }
+    GroupView { exact: true, size: g.size, verification: Some(g.verification.clone()), max_distance: 0, stale, files: g.files.clone(), text_percent: None, audio_percent: None, video_percent: None }
 }
 
 fn similar_view(g: &SimilarGroup, stale: bool) -> GroupView {
-    GroupView { exact: false, size: 0, verification: None, max_distance: g.max_distance, stale, files: g.files.clone(), text_percent: g.text_percent, audio_percent: g.audio_percent }
+    GroupView { exact: false, size: 0, verification: None, max_distance: g.max_distance, stale, files: g.files.clone(), text_percent: g.text_percent, audio_percent: g.audio_percent, video_percent: g.video_percent }
 }
 
 fn progress_texts(p: &Progress) -> (String, String, f32) {
@@ -346,6 +356,9 @@ impl Ctx {
     }
 
     fn save_selection(&self) {
+        if !self.settings.borrow().remember_results {
+            return;
+        }
         let ids: Vec<i64> = self.shared.borrow().selected.iter().copied().collect();
         if let Ok(j) = serde_json::to_string(&ids) {
             let _ = self.store.set_setting("selected_ids", &j);
@@ -372,6 +385,10 @@ impl Ctx {
         ui.set_docs_strictness(s.docs_strictness);
         ui.set_audio_similar_on(s.audio_similar_on);
         ui.set_audio_strictness(s.audio_strictness);
+        ui.set_video_similar_on(s.video_similar_on && dupelens_core::video::ffmpeg().is_some());
+        ui.set_video_strictness(s.video_strictness);
+        ui.set_remember_results(s.remember_results);
+        ui.set_ffmpeg_found(dupelens_core::video::ffmpeg().is_some());
         ui.set_strictness(s.strictness as i32);
         ui.set_full_verify(s.full_verify);
         ui.set_follow_links(s.follow_links);
@@ -389,6 +406,9 @@ impl Ctx {
         s.docs_strictness = ui.get_docs_strictness().clamp(0, 2);
         s.audio_similar_on = ui.get_audio_similar_on();
         s.audio_strictness = ui.get_audio_strictness().clamp(0, 2);
+        s.video_similar_on = ui.get_video_similar_on();
+        s.video_strictness = ui.get_video_strictness().clamp(0, 2);
+        s.remember_results = ui.get_remember_results();
         s.strictness = ui.get_strictness().clamp(1, 12) as u32;
         s.full_verify = ui.get_full_verify();
         s.follow_links = ui.get_follow_links();
@@ -795,7 +815,7 @@ impl Ctx {
             None => dash(),
         };
         let cat = dupelens_core::kinds::category_of(&file.path);
-        if !cat.has_preview() {
+        if cat != dupelens_core::kinds::Category::Picture {
             let ext = dupelens_core::kinds::ext_of(&file.path).to_uppercase();
             return vec![
                 simple("File name", model::file_name(file), ""),
@@ -1288,6 +1308,14 @@ impl Ctx {
                 parts.push(format!("{} could not be matched (too short, a format that cannot be read such as WMA, APE or Opus, or damaged).", fmt::plural(skipped, "track", "tracks")));
             }
         }
+        if self.settings.borrow().video_similar_on && dupelens_core::video::ffmpeg().is_some() {
+            let n = out.similar_groups.iter().filter(|g| g.basis == dupelens_core::SimilarBasis::Video).count();
+            parts.push(format!("{} of the same video ({} watched).", fmt::plural(n as u64, "group", "groups"), fmt::plural(st.video_read, "video", "videos")));
+            let skipped = st.video_short + st.video_failed;
+            if skipped > 0 {
+                parts.push(format!("{} could not be matched (too short or unreadable).", fmt::plural(skipped, "video", "videos")));
+            }
+        }
         parts.push(format!(
             "Since the last scan: {} new, {} changed, {} renamed, {} gone. {} read from disk.",
             st.files_added.saturating_sub(st.files_renamed),
@@ -1358,7 +1386,56 @@ impl Ctx {
         }
     }
 
+    /// Deletes the saved results of the last session (and the saved ticks).
+    fn forget_saved(&self) {
+        let path = self.data_dir.join("last-outcome.json");
+        let prev = self.persist_handle.borrow_mut().take();
+        let _ = self.store.set_setting("selected_ids", "[]");
+        let h = std::thread::spawn(move || {
+            if let Some(p) = prev {
+                let _ = p.join();
+            }
+            let _ = std::fs::remove_file(&path);
+            let _ = std::fs::remove_file(path.with_extension("tmp"));
+        });
+        *self.persist_handle.borrow_mut() = Some(h);
+    }
+
+    /// "Clear results": the lists, the ticks, the saved copy and the summary of the last scan are gone; nothing on disk is touched.
+    fn clear_results(&self) {
+        let ui = self.ui();
+        if ui.get_busy() {
+            return;
+        }
+        self.rebuild_tabs(vec![], vec![]);
+        self.shared.borrow_mut().selected.clear();
+        self.exact_model.notify.reset();
+        self.similar_model.notify.reset();
+        self.refresh_selection_ui();
+        self.forget_saved();
+        ui.set_scan_summary("".into());
+        ui.set_issue_count(0);
+        ui.set_last_scan_text("".into());
+        ui.set_status_text("Results cleared. Nothing was changed on your disks.".into());
+    }
+
+    /// "Start fresh": clear the results and put the folders and choices of the Scan page back to their defaults.
+    fn start_fresh(&self) {
+        if self.ui().get_busy() {
+            return;
+        }
+        self.clear_results();
+        self.settings.borrow_mut().reset_scan_choices();
+        self.save_settings();
+        self.push_settings_to_ui();
+        self.ui().set_status_text("Fresh start: no folders chosen, no results, options back to their defaults.".into());
+    }
+
     fn persist_outcome(&self, saved: Saved) {
+        if !self.settings.borrow().remember_results {
+            self.forget_saved();
+            return;
+        }
         let path = self.data_dir.join("last-outcome.json");
         let prev = self.persist_handle.borrow_mut().take();
         let h = std::thread::spawn(move || {
@@ -1376,6 +1453,10 @@ impl Ctx {
     }
 
     fn load_previous(&self) {
+        if !self.settings.borrow().remember_results {
+            self.forget_saved();
+            return;
+        }
         let path = self.data_dir.join("last-outcome.json");
         let ok = std::fs::metadata(&path).map(|m| m.len() < 200 * 1024 * 1024).unwrap_or(false);
         if !ok {
@@ -2014,23 +2095,25 @@ impl Ctx {
 
     fn persist_current(&self) {
         let sh = self.shared.borrow();
-        let mk = |tab: &model::TabData| -> Vec<(bool, u64, Option<dupelens_core::Verification>, u32, Vec<dupelens_core::GroupFile>, Option<u8>, Option<u8>)> {
-            tab.groups.iter().map(|g| (g.exact, g.size, g.verification.clone(), g.max_distance, g.files.clone(), g.text_percent, g.audio_percent)).collect()
+        let mk = |tab: &model::TabData| -> Vec<(bool, u64, Option<dupelens_core::Verification>, u32, Vec<dupelens_core::GroupFile>, Option<u8>, Option<u8>, Option<u8>)> {
+            tab.groups.iter().map(|g| (g.exact, g.size, g.verification.clone(), g.max_distance, g.files.clone(), g.text_percent, g.audio_percent, g.video_percent)).collect()
         };
         let exact: Vec<ExactGroup> = mk(&sh.exact)
             .into_iter()
             .enumerate()
-            .map(|(i, (_, size, ver, _, files, _, _))| {
+            .map(|(i, (_, size, ver, _, files, _, _, _))| {
                 let phys: HashSet<&str> = files.iter().map(|f| f.physical.as_str()).collect();
                 ExactGroup { id: i as u64 + 1, size, hash_hex: String::new(), verification: ver.unwrap_or(dupelens_core::Verification::HashOnly), recoverable_bytes: (phys.len() as u64).saturating_sub(1) * size, files }
             })
             .collect();
-        let similar: Vec<SimilarGroup> = mk(&sh.similar).into_iter().enumerate().map(|(i, (_, _, _, md, files, tp, ap))| SimilarGroup {
+        let similar: Vec<SimilarGroup> = mk(&sh.similar).into_iter().enumerate().map(|(i, (_, _, _, md, files, tp, ap, vp))| SimilarGroup {
                 id: i as u64 + 1,
                 threshold: 0,
                 max_distance: md,
                 files,
-                basis: if ap.is_some() {
+                basis: if vp.is_some() {
+                    dupelens_core::SimilarBasis::Video
+                } else if ap.is_some() {
                     dupelens_core::SimilarBasis::Audio
                 } else if tp.is_some() {
                     dupelens_core::SimilarBasis::Text
@@ -2039,6 +2122,7 @@ impl Ctx {
                 },
                 text_percent: tp,
                 audio_percent: ap,
+                video_percent: vp,
             })
             .collect();
         drop(sh);
@@ -2233,7 +2317,7 @@ fn main() {
                     distance: None,
                 })
                 .collect();
-            groups.push(GroupView { exact: true, size: 1_000_000 + (g as u64 % 5000), verification: Some(dupelens_core::Verification::ByteIdentical), max_distance: 0, stale: false, files, text_percent: None, audio_percent: None });
+            groups.push(GroupView { exact: true, size: 1_000_000 + (g as u64 % 5000), verification: Some(dupelens_core::Verification::ByteIdentical), max_distance: 0, stale: false, files, text_percent: None, audio_percent: None, video_percent: None });
         }
         c.rebuild_tabs(groups, vec![]);
         ui.set_page(1);
@@ -2395,6 +2479,14 @@ fn wire(ui: &AppWindow, c: &Rc<Ctx>) {
                 }
             });
         });
+    }
+    {
+        let c = c.clone();
+        ui.on_clear_results(move || c.clear_results());
+    }
+    {
+        let c = c.clone();
+        ui.on_start_fresh(move || c.start_fresh());
     }
     {
         let c = c.clone();

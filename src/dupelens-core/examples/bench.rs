@@ -1,5 +1,6 @@
 //! Headless engine benchmark.
 //! Usage: bench <dir> [--similar] [--all] [--min-kb N] [--no-physical] [--walk N] [--io N] [--runs N] [--db <path>] [--phases]
+//! --video[=N] also groups videos that are the same video (needs FFmpeg; N = minimum percent, default 75) and reads the Video kind;
 //! --audio[=N] also groups tracks that are the same recording (N = minimum percent, default 75) and reads the Audio kind;
 //! --docs[=N] also groups documents with the same text (N = minimum percent, default 75) and reads the Documents kind;
 //! --helper <exe> runs PDF reading in that program (dupelens.exe).
@@ -23,6 +24,7 @@ fn main() {
     let no_physical = a.iter().any(|x| x == "--no-physical");
     let docs: Option<u8> = a.iter().find_map(|x| if x == "--docs" { Some(75) } else { x.strip_prefix("--docs=").and_then(|v| v.parse().ok()) });
     let audio: Option<u8> = a.iter().find_map(|x| if x == "--audio" { Some(75) } else { x.strip_prefix("--audio=").and_then(|v| v.parse().ok()) });
+    let video: Option<u8> = a.iter().find_map(|x| if x == "--video" { Some(75) } else { x.strip_prefix("--video=").and_then(|v| v.parse().ok()) });
     let helper: Option<PathBuf> = a.iter().position(|x| x == "--helper").and_then(|i| a.get(i + 1)).map(PathBuf::from);
     let walk: Option<usize> = a.iter().position(|x| x == "--walk").and_then(|i| a.get(i + 1)).and_then(|v| v.parse().ok());
     let min_kb: u64 = a.iter().position(|x| x == "--min-kb").and_then(|i| a.get(i + 1)).and_then(|v| v.parse().ok()).unwrap_or(0);
@@ -41,9 +43,13 @@ fn main() {
             roots: vec![dir.clone()],
             excluded: vec![],
             doc_similarity: docs.map(|p| dupelens_core::DocSimilarityConfig { min_percent: p }),
+            video_similarity: video.map(|p| dupelens_core::VideoSimilarityConfig { min_percent: p }),
+            ffmpeg: dupelens_core::video::ffmpeg().map(|p| p.to_path_buf()),
             audio_similarity: audio.map(|p| dupelens_core::AudioSimilarityConfig { min_percent: p }),
             text_helper: helper.clone(),
-            extensions: if audio.is_some() && !all {
+            extensions: if video.is_some() && !all {
+                dupelens_core::kinds::extensions_for(&[dupelens_core::kinds::Category::Video])
+            } else if audio.is_some() && !all {
                 dupelens_core::kinds::extensions_for(&[dupelens_core::kinds::Category::Audio])
             } else if docs.is_some() && !all { dupelens_core::kinds::extensions_for(&[dupelens_core::kinds::Category::Document]) } else if all { dupelens_core::kinds::extensions_for(&[dupelens_core::kinds::Category::Picture, dupelens_core::kinds::Category::Video, dupelens_core::kinds::Category::Audio, dupelens_core::kinds::Category::Document, dupelens_core::kinds::Category::Archive]) } else { dupelens_core::default_extensions() },
             any_type: all,
@@ -68,7 +74,7 @@ fn main() {
             let end = Instant::now();
             let secs = t.elapsed().as_secs_f64();
             println!(
-                "{label}\trun={}\t{secs:.3}s\tfiles={}\texact_groups={}\tsimilar_groups={}\tbytes_read={}\thashed_fresh={}\tunreadable={}\tdocs_read={}	audio_read={}",
+                "{label}\trun={}\t{secs:.3}s\tfiles={}\texact_groups={}\tsimilar_groups={}\tbytes_read={}\thashed_fresh={}\tunreadable={}\tdocs_read={}	audio_read={}	video_read={}",
                 run + 1,
                 out.stats.files_seen,
                 out.exact_groups.len(),
@@ -77,7 +83,8 @@ fn main() {
                 out.stats.hashed_fresh,
                 out.stats.unreadable,
                 out.stats.docs_read,
-                out.stats.audio_read
+                out.stats.audio_read,
+                out.stats.video_read
             );
             if phases {
                 let m = marks.lock().unwrap();

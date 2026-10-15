@@ -23,6 +23,8 @@ pub struct GroupView {
     pub text_percent: Option<u8>,
     /// Audio groups: the weakest match inside the group, in percent of the sound.
     pub audio_percent: Option<u8>,
+    /// Video groups: the weakest match inside the group, in percent of the sampled frames.
+    pub video_percent: Option<u8>,
 }
 
 impl GroupView {
@@ -54,12 +56,15 @@ impl GroupView {
                 "Same text · different file"
             } else if self.audio_percent.is_some() {
                 "Same recording · different file"
+            } else if self.video_percent.is_some() {
+                "Same video · different file"
             } else {
                 "Look alike · not identical"
             };
-            let sub = match (self.text_percent, self.audio_percent) {
-                (Some(p), _) => format!("About {p}% of the text is the same · compare before removing anything"),
-                (None, Some(p)) => format!("About {p}% of the sound is the same · listen before removing anything"),
+            let sub = match (self.text_percent, self.audio_percent, self.video_percent) {
+                (Some(p), _, _) => format!("About {p}% of the text is the same · compare before removing anything"),
+                (None, Some(p), _) => format!("About {p}% of the sound is the same · listen before removing anything"),
+                (None, None, Some(p)) => format!("About {p}% of the picture is the same · watch before removing anything"),
                 _ => "Compare before removing anything".to_string(),
             };
             (format!("Similar group {} · {} files", pos + 1, self.files.len()), sub, badge.to_string(), true)

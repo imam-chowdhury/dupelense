@@ -75,9 +75,9 @@ impl Category {
         }
     }
 
-    /// Does the program show a picture preview for this kind?
+    /// Does the program show a picture preview for this kind? (Videos: a frame, when FFmpeg is installed.)
     pub fn has_preview(self) -> bool {
-        self == Category::Picture
+        self == Category::Picture || (self == Category::Video && crate::video::ffmpeg().is_some())
     }
 }
 

@@ -15,7 +15,7 @@ use std::path::{Path, PathBuf};
 
 /// v1: initial. v2: composite indexes replace idx_files_seen (SQLite picked the unselective single-column
 /// index and scanned the whole table per lookup; measured 5.5 s of the 10k-file partial-hash phase).
-pub const SCHEMA_VERSION: i64 = 7;
+pub const SCHEMA_VERSION: i64 = 8;
 
 #[derive(Clone, Debug)]
 pub struct FileRow {
@@ -233,7 +233,24 @@ impl Store {
                  PRAGMA user_version=7;",
             )?;
         }
+        if v < 8 {
+            // v8: video fingerprints (state 0 = not read yet, 1 = fingerprint stored, 2 = too short, 4 = could not be read)
+            conn.execute_batch(
+                "ALTER TABLE files ADD COLUMN vid_state INTEGER NOT NULL DEFAULT 0;
+                 ALTER TABLE files ADD COLUMN vid_dur INTEGER;
+                 ALTER TABLE files ADD COLUMN vid_fp BLOB;
+                 PRAGMA user_version=8;",
+            )?;
+        }
         let st = Store { conn };
+        let have_vid: Option<String> = st.conn.query_row("SELECT value FROM meta WHERE key='vid_analysis_version'", [], |r| r.get(0)).optional()?;
+        if have_vid.as_deref() != Some(crate::video::ANALYSIS_VERSION) {
+            st.conn.execute("UPDATE files SET vid_state=0,vid_dur=NULL,vid_fp=NULL", [])?;
+            st.conn.execute(
+                "INSERT INTO meta(key,value) VALUES('vid_analysis_version',?1) ON CONFLICT(key) DO UPDATE SET value=excluded.value",
+                params![crate::video::ANALYSIS_VERSION],
+            )?;
+        }
         let have_aud: Option<String> = st.conn.query_row("SELECT value FROM meta WHERE key='aud_analysis_version'", [], |r| r.get(0)).optional()?;
         if have_aud.as_deref() != Some(crate::audio::ANALYSIS_VERSION) {
             st.conn.execute("UPDATE files SET aud_state=0,aud_dur=NULL,aud_fp=NULL", [])?;
@@ -687,6 +704,52 @@ impl Store {
                 let fp: Vec<u32> = fp.chunks_exact(4).map(|c| u32::from_le_bytes([c[0], c[1], c[2], c[3]])).collect();
                 (id, crate::audio::AudioPrint { duration_ms: dur, fp })
             })
+            .collect();
+        Ok(v)
+    }
+
+    /// Videos (kind 2) of this scan whose frames have not been fingerprinted yet.
+    pub fn rows_needing_video(&self, gen: i64, after: i64, limit: usize) -> Result<Vec<FileRow>> {
+        self.rows(
+            &format!("SELECT {SELECT_ROW} FROM files WHERE seen_gen=?1 AND id>?2 AND kind=2 AND vid_state=0 ORDER BY id LIMIT ?3"),
+            params![gen, after, limit as i64],
+        )
+    }
+
+    pub fn video_workload(&self, gen: i64) -> Result<(u64, u64)> {
+        let (n, b): (i64, Option<i64>) = self.conn.query_row(
+            "SELECT COUNT(*), SUM(size) FROM files WHERE seen_gen=?1 AND kind=2 AND vid_state=0",
+            params![gen],
+            |r| Ok((r.get(0)?, r.get(1)?)),
+        )?;
+        Ok((n as u64, b.unwrap_or(0) as u64))
+    }
+
+    /// Record the outcome for a video: 1 = fingerprint (given), 2 = too short, 4 = unreadable.
+    pub fn set_video(&self, id: i64, state: i64, print: Option<&crate::video::VideoPrint>) -> Result<()> {
+        match print {
+            Some(p) => {
+                let fp: &[u8] = &p.frames;
+                self.conn.execute("UPDATE files SET vid_state=?2,vid_dur=?3,vid_fp=?4 WHERE id=?1", params![id, state, p.duration_ms as i64, fp])?;
+            }
+            None => {
+                self.conn.execute("UPDATE files SET vid_state=?2,vid_dur=NULL,vid_fp=NULL WHERE id=?1", params![id, state])?;
+            }
+        }
+        Ok(())
+    }
+
+    /// Fingerprints of this scan's videos, one per distinct content (byte-identical copies are on the exact page).
+    pub fn video_inputs(&self, gen: i64) -> Result<Vec<(i64, crate::video::VideoPrint)>> {
+        let mut st = self.conn.prepare(
+            "SELECT id, vid_dur, vid_fp FROM files WHERE seen_gen=?1 AND vid_state=1 AND
+             (full_hash IS NULL OR id IN (SELECT MIN(id) FROM files WHERE seen_gen=?1 AND full_hash IS NOT NULL GROUP BY full_hash))",
+        )?;
+        let v = st
+            .query_map(params![gen], |r| Ok((r.get::<_, i64>(0)?, r.get::<_, i64>(1)? as u32, r.get::<_, Vec<u8>>(2)?)))?
+            .filter_map(|x| x.ok())
+            .filter(|(_, _, fp)| fp.len() == crate::video::FRAMES * crate::video::SIDE * crate::video::SIDE)
+            .map(|(id, dur, fp)| (id, crate::video::VideoPrint { duration_ms: dur, frames: fp }))
             .collect();
         Ok(v)
     }
