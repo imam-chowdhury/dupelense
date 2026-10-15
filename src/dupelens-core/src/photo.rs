@@ -140,6 +140,17 @@ fn format_exif_date(s: &str) -> String {
     }
 }
 
+/// Details for files that are not pictures: only what the file system knows.
+pub fn basic_details(path: &Path) -> Result<PhotoDetails> {
+    let meta = std::fs::metadata(path).map_err(|e| Error::io(path, e))?;
+    Ok(PhotoDetails {
+        created_ns: Some(filetime_to_unix_ns(meta.creation_time())),
+        modified_ns: Some(filetime_to_unix_ns(meta.last_write_time())),
+        format: path.extension().map(|e| e.to_string_lossy().to_uppercase()).unwrap_or_default(),
+        ..Default::default()
+    })
+}
+
 /// Everything the details panel shows. Reads the header/EXIF only (no full decode).
 pub fn photo_details(path: &Path) -> Result<PhotoDetails> {
     let meta = std::fs::metadata(path).map_err(|e| Error::io(path, e))?;

@@ -11,6 +11,30 @@ Status of each original behaviour is in `feature-matrix.md`; evidence IDs refer 
    the folders inside it (listed on demand, also on network shares); unticking one skips it and everything below it for
    every scan. Folders excluded in *Settings* show as "Never scanned (Settings)". Files left out this way are not reported
    as gone on the next scan and keep their cached fingerprints.
+   **What is looked at** (Scan page, "What to look for"): Pictures, Videos, Audio, Documents (PDF, Office, text), Archives and
+   "All other files" (any other type). Exact duplicates are found for every kind the same way: equal size, equal start/middle/end,
+   equal whole-file fingerprint, then a byte-for-byte comparison. Only pictures also get thumbnails and look-alike matching; other
+   kinds show a coloured kind badge and a details panel (type, size, dates, folder) with Open / Show in folder. "Ignore files
+   smaller than" (10 KB / 100 KB / 1 MB) skips tiny files. Programs and system files (.exe, .dll, .sys, .msi ... and files marked
+   "system") and folders named .git, .svn, .hg, node_modules, AppData below a chosen folder are never touched in "All other
+   files" mode, because removing one copy could break software; a folder you choose yourself is always scanned.
+   **Results of the last session** come back when the program is opened again, marked "Results from your last session". You can mark
+   and remove from them right away: every file is checked again (still there, unchanged, still identical to a copy that stays)
+   right before it is touched, and anything that changed is skipped. *Scan again* in that banner refreshes them.
+   *Review and remove all extra copies...* marks the extra copies by the chosen rule and opens the review in one step; nothing is
+   removed until Confirm. In the free version, if more files are selected than are allowed today, the review offers *Remove only
+   the first N files* (N = what is left today) next to *Enter key...*.
+   **Protected folders** (Scan page, *Protect* next to a folder in the tree): the files in a protected folder are never marked, never
+   removed and never proposed; their cards show a blue "Protected" badge and cannot be ticked. Copies of them elsewhere can be
+   removed: with a protected copy in a group, *Mark extra copies* marks every unprotected copy whatever the keep rule says. Use it for
+   "this is my master library, clean up everything else". The protection is checked again when the review is built, so a marked file
+   in a protected folder is refused even if it got marked by an older session.
+   **Duplicate folders** (own page): a folder is listed when every file the scan saw in it is an exact duplicate of the file at the same
+   place in one other folder ("is an exact copy of ..." or "is part of ..., which has N more files"). *Mark the copy for removal* marks
+   those files (the other folder's files stay, so every group keeps a copy); *Remove the other* swaps the sides of an identical pair;
+   *Mark all copies* and *Review and remove...* work as on the Exact page and nothing is removed before Confirm. A folder that holds even
+   one file that is not a duplicate is never listed, an inner folder is not listed when its outer folder is, protected folders are
+   never the copy (and win as the original), and a safety pass keeps overlapping reports from taking the last copy of any group.
 2. *Start scan*. Progress is phase-based and honest: finding files, comparing with the previous scan, checking which files
    are the same on disk, checking file starts and ends, reading whole files, confirming identical content, (analysing
    pictures, finding similar pictures). Each phase shows counts and bytes; *Cancel scan* stops within milliseconds.

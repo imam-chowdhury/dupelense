@@ -185,3 +185,28 @@ fn restore_never_overwrites_a_new_file_at_the_original_path() {
     let restored = std::fs::read_dir(victim.parent().unwrap()).unwrap().flatten().any(|e| e.file_name().to_string_lossy().starts_with(&format!("{stem} (restored)")));
     assert!(restored, "restored next to it with a (restored) suffix");
 }
+
+#[test]
+fn a_trimmed_plan_still_leaves_every_group_a_copy_and_acts_on_exactly_n_files() {
+    let (_td, root) = fixture();
+    let store = Store::open_in_memory().unwrap();
+    let out = scan(&store, &root);
+    let mut sel: HashSet<i64> = HashSet::new();
+    for g in &out.exact_groups {
+        sel.extend(select::select_for_group(&g.files, Rule::KeepShortestPath));
+    }
+    let mut plan = actions::build_plan(&groups(&out), &sel, ActionKind::Hold).unwrap();
+    let all = plan.items.len();
+    assert!(all > 5);
+    plan.keep_first(5);
+    assert_eq!(plan.items.len(), 5);
+    assert_eq!(plan.total_bytes, plan.items.iter().map(|i| i.size).sum::<u64>());
+    plan.batch_label = "trim test".into();
+    plan.holding_preferred = Some(root.parent().unwrap().join("held"));
+    let rep = actions::execute(&plan, Some(&store), &CancelToken::new(), |_, _, _| {});
+    assert_eq!((rep.succeeded, rep.failed, rep.skipped), (5, 0, 0));
+    let gone: HashSet<&Path> = plan.items.iter().map(|i| i.path.as_path()).collect();
+    for g in &out.exact_groups {
+        assert!(g.files.iter().any(|f| !gone.contains(f.path.as_path())), "group {} lost every copy", g.id);
+    }
+}

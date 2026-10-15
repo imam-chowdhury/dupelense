@@ -1,0 +1,25 @@
+### new policy (auto)
+# dir=Z:\2018 similar=false io_threads=16 (auto would be 16) rotational=None
+first_scan	run=1	15.954s	files=15249	exact_groups=9	similar_groups=0	bytes_read=33918838	hashed_fresh=234	unreadable=0
+  phase Enumerate	9.530s
+  phase Reconcile	0.080s
+  phase Identify	0.577s
+  phase PartialHash	5.599s
+  phase FullHash	0.025s
+  phase Verify	0.000s
+  phase Finalize	0.000s
+  phase Enumerate	10.470s
+  phase Reconcile	0.009s
+  phase Identify	0.028s
+
+### old policy (2 readers), same folder, run second (NAS cache can only help it)
+# dir=Z:\2018 similar=false io_threads=2 (auto would be 16) rotational=None
+first_scan	run=1	19.641s	files=15249	exact_groups=9	similar_groups=0	bytes_read=33918838	hashed_fresh=234	unreadable=0
+  phase Enumerate	13.489s
+  phase Reconcile	0.082s
+  phase Identify	2.928s
+  phase PartialHash	2.877s
+  phase FullHash	0.035s
+  phase Verify	0.000s
+  phase Finalize	0.000s
+cached_rescan	run=1	15.588s	files=15249	exact_groups=9	similar_groups=0	bytes_read=4477848	hashed_fresh=0	unreadable=0

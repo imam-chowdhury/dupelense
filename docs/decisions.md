@@ -26,7 +26,7 @@ D-010 (2026-10-14) Deliberate deviations from the original (labelled so they are
   - No licensing, trial limits, online verification or update check (F-011, D-002).
 D-011 Perceptual hash = 64-bit dHash (9x8 grid over a 32x32 gray image) x 4 rotations + aHash + 16x16 signature; the original's hash is aHash + colour histogram (F-004). Independent design; thresholds are our own (default 6).
 D-012 Measured optimisations (profile first): (a) composite SQLite indexes - the planner picked a 1-column index and scanned all rows per UPDATE/SELECT; first scan of 10k files 6.2 s -> 0.9 s, cached rescan 1.8 s -> 0.28 s; (b) JPEG scaled DCT decode + `thumbnail_exact` for signatures: similarity scan 8.1 s -> 4.9 s; (c) static CRT so no VC++ redistributable is needed.
-D-013 HDD policy: auto mode uses 1 reader thread on spinning disks (seek-penalty query), 2 on unknown/network volumes, else 4; user-overridable. With a warm OS cache 4 threads on the HDD were 2.5x faster (0.64 s vs 1.62 s); cold-disk behaviour was NOT measured (cannot flush the file cache without elevation), so the gentle default is a design decision, not a measured win.
+D-013 (superseded by D-025 for the reader counts) HDD policy: auto mode uses 1 reader thread on spinning disks (seek-penalty query), 2 on unknown/network volumes, else 4; user-overridable. With a warm OS cache 4 threads on the HDD were 2.5x faster (0.64 s vs 1.62 s); cold-disk behaviour was NOT measured (cannot flush the file cache without elevation), so the gentle default is a design decision, not a measured win.
 D-014 No folder watcher. The evidence shows rescan+reconciliation, not synchronisation (F-012); a watcher would only reduce rescan latency and must still end with reconciliation, so it was left out rather than shipped half-verified.
 D-015 HEIC/HEIF files are included in exact-duplicate detection (byte level) but are not decoded (no similarity/thumbnails); the original used WIC for HEIC (F-009). Implementing WIC needs COM/unsafe code that could not be verified here (no HEIC codec fixture), so it is a visible gap.
 D-016 UI automation of the real app uses Windows UI Automation (Slint exposes an accessibility tree), because synthetic mouse input could not be targeted reliably (WindowFromPoint did not report the app window while it was visibly on top). A safety guard refuses any synthetic input whose target window is not the DupeLens window.
@@ -93,3 +93,61 @@ D-023 (2026-10-14) Proprietary licence with a free tier (user request, v0.2.0). 
     the check. See docs/licensing.md.
   - Tests: 7 key tests (round trip, Unicode names, typing tolerance, every single-character change rejected, wrong key/garbage/
     truncation, revocation, calendar), 3 entitlement tests; real-app scenario in bench/final/11-license-ui-test.txt.
+D-024 (2026-10-15) Duplicates of any file type (user request, v0.3.0). The exact pipeline was already content-based, so it now accepts any
+  file; what changed is selection, safety and presentation.
+  - Kinds by extension (`dupelens-core/src/kinds.rs`): Picture, Video, Audio, Document, Archive, Other; schema v4 stores the kind per file
+    (old rows default to Picture), and the picture-analysis stage only reads `kind=1` rows so videos/PDFs are never decoded as images.
+  - Defaults: Pictures, Videos, Audio, Documents, Archives ON; "All other files" OFF. "Ignore files smaller than" default none.
+  - Safety for "All other files": executable/system extensions, files with the SYSTEM attribute and folders `.git .svn .hg node_modules
+    appdata $recycle.bin system volume information windows.old` (below the chosen folders) are skipped; an extension typed under
+    Settings > extra file types overrides the protection; a folder chosen by the user is always entered.
+  - UI: non-picture cards show a coloured kind badge (no thumbnail work, no decode attempts); the preview panel says "no picture preview";
+    Compare works for any kind (info only). All wording changed from "photos" to "files" (the free allowance counts files).
+  - Look-alike matching stays pictures-only. Video/audio/PDF look-alike matching is designed in `docs/roadmap-media.md` but NOT built:
+    it needs decoders (Media Foundation / FFmpeg / PDFium) with licence and size consequences that are the owner's decision.
+  - Tests: kinds (3), any-file engine tests (5: kinds found, protected programs, risky folders, chosen-folder exception, picture stage
+    leaves other kinds alone, kind stored); real-app run on a mixed folder (bench/final/12-anyfile-ui-test.txt); large-tree benchmark in
+    docs/performance-report.md.
+D-025 (2026-10-15) Storage-aware reading (v0.3.0), replacing the unmeasured conservative policy of D-013 with measured numbers
+  (docs/performance-report.md, bench/final/13-17):
+  - Readers: hard disk 4 (was 1), network share 16 (was 2), unknown local disk 2, SSD/NVMe 4.
+  - Physical order on hard disks: the identify stage also asks NTFS where each file starts (FSCTL_GET_RETRIEVAL_POINTERS on the handle that
+    is already open; schema v5 column `lcn`), and the fingerprint stages visit candidates sorted by that position. Where a volume answers
+    "not supported" the position stays 0 and the order is the walk order (tested; this PC's C: behaves that way).
+  - Parallel folder listing on network shares (`ScanConfig::walk_threads`, 16): worker threads list folders, the calling thread applies
+    them, so exclusion/loop rules, the database writes and cancellation behave as before; the result set is identical for 1..32 walkers
+    (test with exclusions, "only this folder" roots and nested roots).
+  - Result on the 122k-file/18 GB hard-disk tree: first scan 489 s -> 92.5 s, same 15,907 groups; NAS listing up to ~10x faster.
+  - Not done (next, in docs/roadmap-media.md): NTFS journal/MFT enumeration, one open per file for identify + fingerprint (the identify phase
+    is now the largest, 43 s), hash-while-comparing for very large files, skipping rows for unique-size files.
+D-026 (2026-10-15) Removing from last session's results, free-limit trimming, restore-from-minimize repaint (v0.3.1, user report):
+  - "I scanned, closed the program, opened it again and cannot remove those results": the results were never blocked (checked in the real
+    app: reopen, mark, review, confirm removes them; every version since 0.1.0 has the same rule). What the user met is most likely the
+    free allowance (15 files per day) with a few hundred files selected, or the disabled grey "Remove marked..." button before anything is
+    marked. Changes: the last-session banner now says removal is possible and re-checked, with a *Scan again* button; a primary
+    *Review and remove all extra copies...* button marks and opens the review in one step; when the free allowance is smaller than the
+    selection the review offers *Remove only the first N files* (`ActionPlan::keep_first`, which cannot take the last copy of a group).
+  - Window half-painted/transparent after being restored from the taskbar: Slint's winit software renderer marks its buffer "new" when the
+    window is minimized, but the next frame overrides that with softbuffer's buffer age (always 1 on Windows) and repaints only the
+    changed parts, so the rest keeps what Windows shows there. Not reproducible on the test PC (minimize/restore for 4 s and 60 s were
+    fine), so this is a fix from reading the renderer source: on Occluded(false), Focused(true) and restore-after-zero-size the app
+    changes a full-window invisible layer for 150 ms (`force_full_repaint`, via Slint's `unstable-winit-030` event hook), which makes the
+    whole window dirty and forces a complete repaint and present. Verified: the hook fires on start, focus, maximize and restore and
+    leaves no visible trace; whether it cures the user's case needs their confirmation.
+  - dupelens-keygen prints the key first and, if issued.csv cannot be written (open in Excel), saves it to issued-<id>.csv instead of
+    losing it.
+D-027 (2026-10-15) Protected folders and duplicate folders (v0.4.0, from the roadmap in docs/roadmap-media.md):
+  - Protected folders: `AppSettings::protected`, matched by `walk::ProtectedFolders` in the spelling typed and in the canonical spelling scans
+    store (same issue as exclusions on network drives, D-021). Enforced in three places: marking (a protected file cannot be ticked;
+    "Keep this one" and the keep rules skip it), the rule `select_for_group_protected` (a protected copy stays, every unprotected copy is
+    selected), and `build_plan_protected` (the review refuses any plan with a protected file). Adding a protection unmarks the files it covers.
+  - Duplicate folders: `dupelens-core/src/dupfolders.rs`. Candidates are the folders above grouped files; a candidate qualifies when the index
+    holds exactly as many files below it as there are grouped files (so nothing unique or unscanned is in it); the original is found from the
+    other members of the first file's group and must hold every file of the candidate at the same relative path in the same group;
+    identical pairs keep the folder with the better rank (protected, then shorter path, then alphabetical), outer folders cover inner ones,
+    protected folders are never copies, and a last pass refuses a report that would leave a group with no unmarked file. The UI computes it on
+    a worker thread after each scan/restore/removal, lists it on its own page, and marks the files through the same selection and review as the
+    Exact page.
+  - Tests: 8 unit tests of the algorithm (identical, contained, nested, unique file inside, different names, three copies, protection, tiny
+    input), 4 end-to-end tests (real scan, protection, plan refusal, protection typed as a network path), 1 tree test; real-app runs
+    bench/final/19 and 20 (protect, scan, folder page, mark, review, remove, swap, restart).

@@ -1,0 +1,13 @@
+﻿test folder: 62 files (pictures, videos, audio, pdf, text, dll)
+index schema before: 3
+kind checkboxes: Include subfolders of C:\Users\ihc\Documents\Clone PictureEcho\bench\anyfile-test\mix | Pictures | Videos | Audio | Documents (PDF, Office, text) | Archives (ZIP, RAR, ISO…) | All other files | Also find similar pictures (resized, re-saved or rotated copies; pictures only) | Re-read every file instead of trusting earlier results
+scan summary: Scanned your folders (59 files) in 0.0 s. 12 exact groups found (10.2 MB can be freed). Since the last scan: 59 new, 0 changed, 0 renamed, 0 gone. 41.6 MB read from disk.
+groups shown: Duplicate group 1 · 2 files | Duplicate group 2 · 2 files | Duplicate group 3 · 3 files
+video details: Video | Video | Video file · no picture preview.
+Double-click it or press Open to view it. | Type | Video · MP4
+pdf details: report.pdf, 2026-10-15 16:57 · 488.3 KB, …\anyfile-test\mix\Docs, not marked | PDF | Document | Mark report.pdf for removal | report.pdf | report-final.pdf, 2026-10-15 16:57 · 488.3 KB, …\anyfile-test\mix\Mail, not marked | PDF | Document | Mark report-final.pdf for removal | report-final.pdf | report-final-2.pdf, 2026-10-15 16:57 · 488.3 KB, …\anyfile-test\mix\Mail, not marked | PDF | Document | Mark report-final-2.pdf for removal | report-final-2.pdf | Document file · no picture preview.
+Double-click it or press Open to view it. | report.pdf | report.pdf | Document · PDF | C:\Users\ihc\Documents\Clone PictureEcho\bench\anyfile-test\mix\Docs
+review: 18 files (10.2 MB) will be removed. Every group keeps at least one copy.
+report: 18 of 18 files removed. 18 files were moved to a "DupeLens Removed Files" folder on the same drive; restore them any time from History.
+files in the scanned folder: 62 -> 44
+left: base_00.jpg, base_01.jpg, base_02.jpg, base_03.jpg, base_04.jpg, base_05.jpg, base_06.jpg, base_07.jpg, base_08.jpg, base_09.jpg, base_10.jpg, base_11.jpg, base_12.jpg, base_13.jpg, base_14.jpg, base_15.jpg, base_16.jpg, base_17.jpg, base_18.jpg, base_19.jpg, base_20.jpg, base_21.jpg, base_22.jpg, base_23.jpg, base05.png, base05_bright.jpg, base05_half.jpg, base05_meta.jpg, base05_reenc_q55.jpg, base05_rot90.jpg, base07_reenc_q60.jpg, base07_rot270.jpg, clip.mp4, empty.jpg, garbage.jpg, holiday.mp4, lib.dll, lib.dll, notes.txt, report.pdf, same.jpg, same.jpg, song.mp3, truncated.jpg

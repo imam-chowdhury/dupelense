@@ -1,0 +1,7 @@
+﻿before: Photos=8 Backup=7 Odd=2
+nav after restart: Exact duplicates, 6 | Duplicate folders, 2
+rows: Mark folder for removal: C:\Users\ihc\Documents\Clone PictureEcho\bench\protect-test\storage\Photos\2019 | Mark folder for removal: C:\Users\ihc\Documents\Clone PictureEcho\bench\protect-test\storage\Backup\2020
+after swap, rows: Mark folder for removal: C:\Users\ihc\Documents\Clone PictureEcho\bench\protect-test\storage\Backup\2019 | Mark folder for removal: C:\Users\ihc\Documents\Clone PictureEcho\bench\protect-test\storage\Backup\2020
+review: 4 files (117.2 KB) will be removed. Every group keeps at least one copy.
+report: 4 of 4 files removed. 4 files were moved to a "DupeLens Removed Files" folder on the same drive; restore them any time from History.
+after: Photos=8 Backup=3 Odd=2   (Backup 2019 left: 0, Photos 2019 left: 4)

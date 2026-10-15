@@ -1,0 +1,32 @@
+24000 files from D:\dupelens-bench\allfiles in 20 slices of 1200 (every condition reads its own, never-read slice; the drive cache cannot help)
+round 1 slice  0  walk order      1 reader(s):  17.63 s      68 files/s
+round 1 slice  1  walk order      2 reader(s):  16.92 s      71 files/s
+round 1 slice  2  walk order      4 reader(s):  14.68 s      82 files/s
+round 1 slice  3  walk order      8 reader(s):  11.48 s     105 files/s
+round 1 slice  4  walk order     16 reader(s):  10.01 s     120 files/s
+round 1 slice  5  physical order  1 reader(s):   8.09 s     148 files/s
+round 1 slice  6  physical order  2 reader(s):   6.17 s     194 files/s
+round 1 slice  7  physical order  4 reader(s):   5.33 s     225 files/s
+round 1 slice  8  physical order  8 reader(s):   6.22 s     193 files/s
+round 1 slice  9  physical order 16 reader(s):   4.57 s     263 files/s
+round 2 slice 19  walk order      1 reader(s):  17.09 s      70 files/s
+round 2 slice 18  walk order      2 reader(s):  16.83 s      71 files/s
+round 2 slice 17  walk order      4 reader(s):  13.28 s      90 files/s
+round 2 slice 16  walk order      8 reader(s):  12.34 s      97 files/s
+round 2 slice 15  walk order     16 reader(s):   9.97 s     120 files/s
+round 2 slice 14  physical order  1 reader(s):   6.61 s     182 files/s
+round 2 slice 13  physical order  2 reader(s):   7.56 s     159 files/s
+round 2 slice 12  physical order  4 reader(s):   5.35 s     224 files/s
+round 2 slice 11  physical order  8 reader(s):   4.75 s     252 files/s
+round 2 slice 10  physical order 16 reader(s):   5.86 s     205 files/s
+--- average files/second over 2 round(s) ---
+walk order      1 reader(s):     69 files/s
+walk order      2 reader(s):     71 files/s
+walk order      4 reader(s):     86 files/s
+walk order      8 reader(s):    101 files/s
+walk order     16 reader(s):    120 files/s
+physical order  1 reader(s):    165 files/s
+physical order  2 reader(s):    177 files/s
+physical order  4 reader(s):    225 files/s
+physical order  8 reader(s):    223 files/s
+physical order 16 reader(s):    234 files/s

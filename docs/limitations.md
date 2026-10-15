@@ -14,6 +14,12 @@
 
 ## Product limits
 
+* **Look-alike matching exists for pictures only.** Videos, audio, PDFs and other documents are matched when they are *identical*
+  (byte for byte, any container). Re-encoded videos, the same song at another bitrate or a re-saved PDF are not recognised as the
+  same; see `roadmap-media.md` for how that would be built and what it costs.
+* **No preview for non-pictures** (no video frames, no PDF pages, no audio player): the card shows the file kind; use Open.
+* **"All other files" mode keeps one row per file in the local index** (about 0.5 KB each), so a 3-million-file drive needs roughly
+  1.5 GB of index space; use "Ignore files smaller than" to keep it small. The index lives in `%LOCALAPPDATA%\DupeLens`.
 * **HEIC/HEIF** is not decoded (exact detection works; similarity and thumbnails do not). The original used Windows
   Imaging Component. RAW formats are not included.
 * **No folder watcher / live sync.** Changes are picked up by rescanning (cached, fast).
@@ -34,6 +40,16 @@
   speech output and high-contrast themes were not tested. High-DPI scaling was not tested on a scaled display (the test PC
   runs 100 %).
 * **Trademark**: "DupeLens" is unverified for trademark availability.
+* **Half-painted window after restoring from the taskbar** was reported once on the owner's PC and could not be reproduced here; v0.3.1 adds a
+  forced full repaint on restore/focus (D-026) based on the renderer's source. If it still happens, send a screenshot and the Windows
+  display scaling and graphics driver.
+* **Duplicate folders** compare folders by relative file names and exact content: the same photos under different file names, or a folder
+  whose files are spread over several other folders, are not recognised as copies (the files themselves still show on the Exact page).
+  The claim covers what the scan looked at (the chosen file kinds, files above the size limit); a folder is listed only when the scan
+  saw nothing else in it. After a removal the list is recomputed from the index, which still holds the removed files until the next
+  scan, so it may list fewer folders than are really left until you scan again.
+* **Protected folders** protect by folder path. A file moved out of a protected folder by another program is no longer protected, and
+  a protected folder that is not inside any scanned folder has no effect.
 * **Licensing** (D-023): offline signed keys cannot be revoked remotely and a patched program file can skip the check; there is no per-PC
   activation; the daily free allowance is stored locally (registry, with checksum), so it stops casual resets but not a determined one. The agreement text has not been reviewed by a lawyer.
 * **Installer**: unsigned (SmartScreen may warn); all-users install, Windows 10 and the interactive uninstall dialogs were not tested (current-user install/upgrade/silent-uninstall were).

@@ -80,6 +80,20 @@ pub fn select_for_group(files: &[GroupFile], rule: Rule) -> Vec<i64> {
     files.iter().filter(|f| f.physical != keeper.physical).map(|f| f.file_id).collect()
 }
 
+/// Like [`select_for_group`], but files for which `is_protected` is true are never selected. A protected copy stays, so every
+/// unprotected file (other than paths to the protected file itself) is selected; with no protected copy the rule decides.
+pub fn select_for_group_protected(files: &[GroupFile], rule: Rule, is_protected: &dyn Fn(&GroupFile) -> bool) -> Vec<i64> {
+    if files.len() < 2 {
+        return vec![];
+    }
+    let prot: Vec<bool> = files.iter().map(|f| is_protected(f)).collect();
+    if !prot.iter().any(|p| *p) {
+        return select_for_group(files, rule);
+    }
+    let kept: HashSet<&str> = files.iter().zip(&prot).filter(|(_, p)| **p).map(|(f, _)| f.physical.as_str()).collect();
+    files.iter().zip(&prot).filter(|(f, p)| !**p && !kept.contains(f.physical.as_str())).map(|(f, _)| f.file_id).collect()
+}
+
 /// Groups in which every distinct physical file is selected (an action would remove all copies).
 pub fn groups_losing_all_copies(groups: &[&[GroupFile]], selected: &HashSet<i64>) -> Vec<usize> {
     groups

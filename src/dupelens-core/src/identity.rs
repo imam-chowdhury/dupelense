@@ -1,5 +1,6 @@
 //! Physical file identity and cheap metadata on Windows.
-//! The only `unsafe` in the engine lives in `query_identity`: one FFI call on an owned, valid handle.
+//! `unsafe` here: `query_identity_ex` makes two FFI calls (GetFileInformationByHandle, and optionally one IOCTL that asks where
+//! the file starts on the disk) on an owned, valid handle.
 
 use std::fs::OpenOptions;
 use std::io;
@@ -39,9 +40,37 @@ impl Identity {
 }
 
 pub fn query_identity(path: &Path) -> io::Result<Identity> {
+    query_identity_ex(path, false).map(|(i, _)| i)
+}
+
+/// First cluster of the file on its volume (0 = unknown: small files stored inside the MFT, non-NTFS, network shares).
+/// Visiting files in this order turns random head movement on a hard disk into one sweep.
+fn first_cluster(h: windows_sys::Win32::Foundation::HANDLE) -> i64 {
+    use windows_sys::Win32::System::Ioctl::{FSCTL_GET_RETRIEVAL_POINTERS, STARTING_VCN_INPUT_BUFFER};
+    use windows_sys::Win32::System::IO::DeviceIoControl;
+    let input = STARTING_VCN_INPUT_BUFFER { StartingVcn: 0 };
+    let mut out = [0u8; 256];
+    let mut ret = 0u32;
+    // SAFETY: `h` is a valid open handle for the duration of the call; the pointers reference live locals of the sizes passed.
+    let ok = unsafe {
+        DeviceIoControl(h, FSCTL_GET_RETRIEVAL_POINTERS, &input as *const _ as *const _, std::mem::size_of_val(&input) as u32, out.as_mut_ptr().cast(), out.len() as u32, &mut ret, std::ptr::null_mut())
+    };
+    // ERROR_MORE_DATA still fills the first extent. Layout: u32 count, 4 pad, i64 starting VCN, then {i64 next VCN, i64 LCN} per extent.
+    if ok == 0 && ret < 32 || ret < 32 {
+        return 0;
+    }
+    let count = u32::from_le_bytes(out[0..4].try_into().unwrap());
+    if count == 0 {
+        return 0;
+    }
+    i64::from_le_bytes(out[24..32].try_into().unwrap()).max(0)
+}
+
+/// Identity plus (when `want_lcn`) the file's first cluster, from one open handle.
+pub fn query_identity_ex(path: &Path, want_lcn: bool) -> io::Result<(Identity, i64)> {
     use windows_sys::Win32::Storage::FileSystem::{GetFileInformationByHandle, BY_HANDLE_FILE_INFORMATION};
     let f = OpenOptions::new()
-        .access_mode(0)
+        .access_mode(if want_lcn { 0x80 } else { 0 }) // FILE_READ_ATTRIBUTES is needed to ask where the file lives
         .share_mode(SHARE_ALL)
         .custom_flags(FILE_FLAG_BACKUP_SEMANTICS)
         .open(path)?;
@@ -51,11 +80,15 @@ pub fn query_identity(path: &Path) -> io::Result<Identity> {
     if ok == 0 {
         return Err(io::Error::last_os_error());
     }
-    Ok(Identity {
-        volume_serial: info.dwVolumeSerialNumber,
-        file_index: ((info.nFileIndexHigh as u64) << 32) | info.nFileIndexLow as u64,
-        nlink: info.nNumberOfLinks,
-    })
+    let lcn = if want_lcn { first_cluster(f.as_raw_handle() as _) } else { 0 };
+    Ok((
+        Identity {
+            volume_serial: info.dwVolumeSerialNumber,
+            file_index: ((info.nFileIndexHigh as u64) << 32) | info.nFileIndexLow as u64,
+            nlink: info.nNumberOfLinks,
+        },
+        lcn,
+    ))
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

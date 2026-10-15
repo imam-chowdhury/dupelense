@@ -66,6 +66,16 @@ pub struct ActionPlan {
     pub holding_preferred: Option<PathBuf>,
 }
 
+impl ActionPlan {
+    /// Keep only the first `n` files of the plan (used when the free version allows fewer than were selected). Removing fewer
+    /// files can never leave a group without a copy, so the "one copy always stays" guarantee holds. The byte total is the
+    /// plain sum of the kept files (hard links to one file are counted per path here).
+    pub fn keep_first(&mut self, n: usize) {
+        self.items.truncate(n);
+        self.total_bytes = self.items.iter().map(|i| i.size).sum();
+    }
+}
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum ItemOutcome {
     Done,
@@ -116,6 +126,17 @@ pub struct PlanGroup<'a> {
 
 /// Build a previewable plan. Refuses if any group would lose every copy.
 pub fn build_plan(groups: &[PlanGroup], selected: &HashSet<i64>, kind: ActionKind) -> Result<ActionPlan> {
+    build_plan_protected(groups, selected, kind, &|_| false)
+}
+
+/// Like [`build_plan`], and refuses to touch a file for which `is_protected` is true (files in protected folders).
+pub fn build_plan_protected(groups: &[PlanGroup], selected: &HashSet<i64>, kind: ActionKind, is_protected: &dyn Fn(&Path) -> bool) -> Result<ActionPlan> {
+    let protected_hits = groups.iter().flat_map(|g| g.files.iter()).filter(|f| selected.contains(&f.file_id) && is_protected(&f.path)).count();
+    if protected_hits > 0 {
+        return Err(Error::Other(format!(
+            "{protected_hits} of the marked files are in protected folders and are never removed. Unmark them, or take the folder off the protected list, first."
+        )));
+    }
     let slices: Vec<&[GroupFile]> = groups.iter().map(|g| g.files).collect();
     let bad = groups_losing_all_copies(&slices, selected);
     if let Some(&i) = bad.first() {

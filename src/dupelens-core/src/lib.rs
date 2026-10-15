@@ -2,11 +2,13 @@
 
 pub mod actions;
 pub mod error;
+pub mod dupfolders;
 pub mod hashing;
 pub mod holding;
 pub mod identity;
 pub mod imaging;
 pub mod import;
+pub mod kinds;
 pub mod license;
 pub mod photo;
 pub mod quota;

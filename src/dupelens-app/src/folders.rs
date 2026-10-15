@@ -42,6 +42,10 @@ pub struct FlatRow {
     pub enabled: bool,
     pub note: String,
     pub subfolders: bool,
+    /// Inside a protected folder, or protected itself.
+    pub protected: bool,
+    /// The protection can be switched here (it is not inherited from an outer protected folder).
+    pub protect_enabled: bool,
 }
 
 #[derive(Default)]
@@ -101,6 +105,29 @@ impl AppSettings {
         self.shallow.retain(|s| key(s) != k);
         if !on {
             self.shallow.push(folder.to_string());
+        }
+    }
+    /// Is this folder protected, itself or through an outer folder?
+    pub fn is_protected(&self, path: &str) -> bool {
+        let k = key(path);
+        self.protected.iter().any(|p| under(&k, &key(p)))
+    }
+    /// Protected only because an outer folder is.
+    pub fn protected_by_parent(&self, path: &str) -> bool {
+        let k = key(path);
+        self.protected.iter().any(|p| {
+            let pk = key(p);
+            pk != k && under(&k, &pk)
+        })
+    }
+    /// Protect a folder (its inner entries become redundant) or take the protection off.
+    pub fn set_protected(&mut self, path: &str, on: bool) {
+        let k = key(path);
+        if on {
+            self.protected.retain(|p| !under(&key(p), &k));
+            self.protected.push(path.to_string());
+        } else {
+            self.protected.retain(|p| key(p) != k);
         }
     }
     /// Remove a chosen folder together with its own subfolder choices.
@@ -181,6 +208,8 @@ impl FolderTree {
                 enabled: true,
                 note,
                 subfolders: !shallow,
+                protected: s.is_protected(folder),
+                protect_enabled: !s.protected_by_parent(folder),
             });
             if expanded {
                 self.push_children(s, excl, &mut out, ri, folder, 1, false);
@@ -203,6 +232,8 @@ impl FolderTree {
             enabled: false,
             note: String::new(),
             subfolders: false,
+            protected: false,
+            protect_enabled: false,
         };
         let names = match self.children.get(&key(dir)) {
             None | Some(Children::Loading) => {
@@ -249,6 +280,8 @@ impl FolderTree {
                 enabled: !global && !blocked,
                 note,
                 subfolders: false,
+                protected: s.is_protected(&path),
+                protect_enabled: !s.protected_by_parent(&path),
             });
             if expanded {
                 self.push_children(s, excl, out, ri, &path, depth + 1, blocked || own_skip || global);
@@ -273,6 +306,19 @@ mod tests {
         assert_eq!(s.skip, vec![r"D:\Photos\2019".to_string()]);
         s.set_included(r"d:\photos\2019\", true);
         assert!(s.skip.is_empty());
+    }
+
+    #[test]
+    fn protection_is_inherited_and_can_be_switched() {
+        let mut s = settings(&[r"D:\Photos"]);
+        s.set_protected(r"D:\Photos\Keep\Inner", true);
+        s.set_protected(r"D:\Photos\Keep", true); // the outer folder makes the inner entry redundant
+        assert_eq!(s.protected, vec![r"D:\Photos\Keep".to_string()]);
+        assert!(s.is_protected(r"d:\photos\keep\inner\deep") && s.is_protected(r"D:\Photos\Keep"));
+        assert!(!s.is_protected(r"D:\Photos\Other") && !s.is_protected(r"D:\Photos"));
+        assert!(s.protected_by_parent(r"D:\Photos\Keep\Inner") && !s.protected_by_parent(r"D:\Photos\Keep"));
+        s.set_protected(r"D:\Photos\Keep", false);
+        assert!(s.protected.is_empty());
     }
 
     #[test]

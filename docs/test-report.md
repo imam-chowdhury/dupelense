@@ -1,7 +1,7 @@
 # Test report
 
 Run: `cargo test --release --workspace` on the shipped configuration (static CRT). Raw output: `bench\final\01-cargo-test.txt`.
-Result (v0.2.1): **45 passed, 0 failed** (22 unit, 23 integration). Fixtures are generated on the fly by `fixture-gen`, whose ground
+Result (v0.4.0): **71 passed, 0 failed**. Fixtures are generated on the fly by `fixture-gen`, whose ground
 truth is derived *by construction* and shares no code with the detector.
 
 ## Automated tests
@@ -23,12 +23,14 @@ truth is derived *by construction* and shares no code with the detector.
 | `lightroom_import_...`, `windows_photos_import_...` | Folder lists read from a *copy* of synthetic catalogs (catalog bytes unchanged; both Photos layouts; missing/garbage inputs give errors). |
 | `thumbs::tests` (2) | Byte-bounded LRU eviction; a changed mtime misses the cache. |
 | `photo::tests` (3) | Camera-embedded previews used when their shape matches; orientation; EXIF date format. |
-| `holding.rs` (6) | Restorable removal: hold/restore/purge, real UNC path (`\\localhost\C$`), >260-char path, held files never rescanned, restore never overwrites. |
+| `holding.rs` (7) | Restorable removal: hold/restore/purge, real UNC path (`\\localhost\C$`), >260-char path, held files never rescanned, restore never overwrites. |
 | `skipped_folders_and_only_this_folder` | A skipped folder (and everything below it) is left out; "only this folder" scans 1 of 4 files; left-out files are not reported as gone and keep their cached data (4 unchanged on the full rescan). |
 | `folder_chosen_twice_with_and_without_subfolders_includes_them` | Mixed "only this folder" root plus nested roots: every file seen exactly once. |
 | `exclusion_on_a_network_path` | A folder skipped under `\\localhost\C$\...` is honoured (this failed before v0.1.2). |
 | `quota::tests` (3) | Allowance checksum (edited value detected), same-day / next-day / clock-set-back rules, real registry round trip on a throwaway key. |
 | `license::tests` (7), `licensing::tests` (4) | Key round trip incl. Unicode names, typing tolerance, every single-character change rejected, wrong key / garbage / truncation rejected, revocation, calendar; free-session counting and unlimited with a key. |
+| `kinds::tests` (3), `storage::tests` (1) | Kind of every extension (no extension in two kinds, none protected), protected/risky names, reader-count policy for HDD/SSD/network/mixed. |
+| `anyfile.rs` (8) | Videos, audio, PDFs and text found by kind (a file one byte different is not grouped; all `ByteIdentical`); "everything" mode keeps .exe/.dll and `.git`/`node_modules` out but a folder you chose is always entered; an explicit extension overrides protection; the picture stage never reads other kinds; kind stored per file; physical-order reading gives the same groups and records disk positions (volume permitting) and a rescan reads nothing; listing folders with 2/8/32 workers finds exactly the same files as one worker for plain, "everything", skipped-folder, "only this folder" and nested-roots configurations; a cancelled parallel listing does not hang. |
 | `folders::tests` (3) | Tick/untick bookkeeping, removing a chosen folder drops only its own choices, tree lines (Settings exclusions, skipped, inside a skipped folder, holding folder hidden). |
 
 Recycle Bin behaviour is exercised in the app (below) because it needs the shell; the recycle path is `trash::delete` with no fallback.
@@ -56,6 +58,15 @@ identical to the engine's result (`bench\final\02-engine-matrix.txt`). Similarit
 | Folder tree (v0.1.2) | chosen folder opened, `A` opened, `C` and `E` unticked via UI Automation: lines show "Skipped", root says "except 2 folders you skipped", settings saved `skip=[...\\C, ...\\E]` (`screenshots\21-folders-tree.png`) |
 | Licence (v0.2.1) | free banner "15 of 15 removals left today"; a 62-photo removal is refused (Confirm disabled, red message, *Enter key...*); a mistyped key and a key with one changed character are rejected with a clear message; a real test key unlocks, Confirm works and 62 of 62 photos are moved to the holding folder; the key survives a restart (no banner); "Remove key from this PC" deletes `license.key` (62 were removed earlier that day, so 0 are left); a free day removes 13 photos, the banner shows "2 of 15 left today" and still does after an app restart; the real allowance value was restored after the test (`bench\final\11-license-ui-test.txt`, screenshots 23-29) |
 | Uninstall removes the key | a throwaway installer identity (the real installation is untouched): install, dummy `license.key`, upgrade keeps it, silent uninstall deletes it; program, shortcut and uninstall entry are gone |
+| All file types (v0.3.0) | mixed folder (pictures, videos, audio, PDFs, text, DLLs) scanned by the new build on an index created by v0.2.1 (schema 3 -> 5 migration worked); video/audio/PDF cards show a coloured kind badge, details panel shows "Video · MP4", "Document · PDF" and "no picture preview"; 18 files removed to the holding folder, one copy of each kind kept, the one-byte-different video and both DLLs untouched (`bench\final\12-anyfile-ui-test.txt`, screenshots 30-32) |
+| Big-tree benchmarks (v0.3.0) | 122,027 files / 18 GB on a hard disk: first scan 489 s -> 92.5 s, same 15,907 groups as planted; NAS reader and listing scaling (`bench\final\13-17`, `performance-report.md`) |
+| Last session, one click, free limit (v0.3.1) | close after a scan, reopen: banner "Results from your last session..." with *Scan again*; *Review and remove all extra copies...* opens a review of 62 files; Confirm is disabled by the free limit; *Remove only the first 15 files* trims to 15 (967.5 KB) and enables Confirm; 15 of 15 removed, banner shows "0 of 15 left today" (`bench\final\18-last-session-removal.txt`, screenshots 33-36); with a key the same flow removes all 13 of a single copy of the demo set |
+| Restore from minimize (v0.3.1) | minimize 3 s, restore: `repaint_forced` fires 3 times (start, after maximize, restore), the window is completely painted and shows no tint afterwards (`screenshots\40-restore-after-*`); the original glitch itself could not be reproduced here |
+| `dupelens-keygen` with a locked log | key printed, warning shown, key saved to `issued-<id>.csv`; normal case logs one row |
+| `dupfolders::tests` (8) | Identical folders report one copy; a folder that is part of another is "contained" with the extra count; inner folders are covered by the outer one; a unique or unscanned file inside makes a folder ineligible; different relative names never match; three identical copies leave exactly one keeper; protection decides copy and original, protected-inside and all-protected give nothing; tiny input. Every test also checks that no group loses its last copy. |
+| `folders.rs` (4) | Real files, real scan, real index: copies found (Backup/Photos 2019 identical, 2020 contained, Odd not listed), protection picks the direction, rules never select a protected file, a plan with a protected file is refused (and accepted without protection), protection typed as `\\localhost\C$\...` matches files stored as `\\?\UNC\...`. |
+| Protected + duplicate folders (v0.4.0) | tree shows a Protect switch per folder; Backup protected, scanned: 3 cards show the blue "Protected" badge; page "Duplicate folders" lists Photos\2019 as an exact copy of the protected Backup\2019 (not the reverse); mark, review (4 files), confirm: Photos 8 -> 4, Backup unchanged at 7 (`bench\final\19-protect-and-folders-ui-test.txt`, screenshots 50-54) |
+| Duplicate folders after restart + swap (v0.4.0) | scan, close, reopen: navigation shows "Duplicate folders, 2" from the restored results; *Remove the other* turns Photos\2019 into Backup\2019; mark, review, confirm: Backup\2019's 4 files go, Photos untouched (`bench\final\20-folder-swap-ui-test.txt`, screenshot 55) |
 | 100,000-group synthetic list | loads, scrolls, applies a rule; see performance report for latencies |
 
 ## Defects found and fixed during testing (kept for honesty)

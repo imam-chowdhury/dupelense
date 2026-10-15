@@ -1,0 +1,12 @@
+﻿before: Photos=8 Backup=7 Odd=2
+protect switches in the tree: Protect C:\Users\ihc\Documents\Clone PictureEcho\bench\protect-test\storage | Protect Backup | Protect Odd | Protect Photos
+scan: Scanned your folders (17 files) in 0.0 s. 6 exact groups found (205.1 KB can be freed). Since the last scan: 17 new, 0 changed, 0 renamed, 0 gone. 908.2 KB read from disk.
+nav: Exact duplicates, 6 | Duplicate folders, 1
+cards in protected folder: 3 of 7 visible
+page: 1 folder · 4 files · 117.2 KB can be freed | is an exact copy of
+rows (folders to remove): Mark folder for removal: C:\Users\ihc\Documents\Clone PictureEcho\bench\protect-test\storage\Photos\2019
+selection: 4 files marked (117.2 KB) in 4 groups · one copy always stays
+review: Free version: 15 of 15 removals left today | 4 files (117.2 KB) will be removed. Every group keeps at least one copy.
+any review row inside Backup: True
+report: 4 of 4 files removed. 4 files were moved to a "DupeLens Removed Files" folder on the same drive; restore them any time from History.
+after: Photos=4 Backup=7 Odd=2

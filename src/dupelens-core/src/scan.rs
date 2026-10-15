@@ -2,7 +2,7 @@
 //! (-> analyse -> match). All state lives in the SQLite index; stages stream bounded pages.
 
 use crate::hashing::{self, files_identical, hex, Hash32, BUF_SIZE};
-use crate::identity::{self, query_identity, stat};
+use crate::identity::{self, query_identity_ex, stat};
 use crate::imaging;
 use crate::similar::{self, Item};
 use crate::store::{Change, FileRow, Store};
@@ -144,6 +144,20 @@ fn run_pool<T: Send, R: Send>(
             None => Ok(()),
         }
     })
+}
+
+/// Like `paged`, but over a fixed list of ids that is already in the wanted order.
+fn paged_ids<'a>(ids: Vec<i64>, fetch: impl Fn(&[i64]) -> Result<Vec<FileRow>> + 'a) -> impl FnMut() -> Result<Option<FileRow>> + 'a {
+    let mut buf: VecDeque<FileRow> = VecDeque::new();
+    let mut pos = 0usize;
+    move || {
+        while buf.is_empty() && pos < ids.len() {
+            let end = (pos + PAGE).min(ids.len());
+            buf.extend(fetch(&ids[pos..end])?);
+            pos = end;
+        }
+        Ok(buf.pop_front())
+    }
 }
 
 fn paged<'a>(fetch: impl Fn(i64, usize) -> Result<Vec<FileRow>> + 'a) -> impl FnMut() -> Result<Option<FileRow>> + 'a {
@@ -309,6 +323,7 @@ fn run_inner(store: &Store, cfg: &ScanConfig, cancel: &CancelToken, gen: i64, ou
 
     // ---- 3. identify physical files among same-size candidates ----
     {
+        let want_lcn = cfg.physical_order;
         let (total, _) = store.identity_workload(gen)?;
         let mut done = 0u64;
         store.begin()?;
@@ -317,13 +332,13 @@ fn run_inner(store: &Store, cfg: &ScanConfig, cancel: &CancelToken, gen: i64, ou
             cancel,
             paged(|after, n| store.rows_needing_identity(gen, after, n)),
             |row: FileRow, _sc| {
-                let r = query_identity(&row.path).map(|i| (i.key(), i.nlink));
+                let r = query_identity_ex(&row.path, want_lcn).map(|(i, lcn)| (i.key(), i.nlink, lcn));
                 (row, r)
             },
             |(row, r)| {
                 match r {
-                    Ok((key, nlink)) => {
-                        store.set_identity(row.id, &key, nlink)?;
+                    Ok((key, nlink, lcn)) => {
+                        store.set_identity(row.id, &key, nlink, lcn)?;
                     }
                     Err(e) => {
                         push_issue(out, rep, row.path.clone(), format!("Cannot identify file: {e}"));
@@ -349,7 +364,14 @@ fn run_inner(store: &Store, cfg: &ScanConfig, cancel: &CancelToken, gen: i64, ou
         let fetch_full = full;
         store.begin()?;
         let r = {
-            let mut pager = paged(move |after, n| if fetch_full { store.rows_needing_full(gen, after, n) } else { store.rows_needing_quick(gen, after, n) });
+            // hard disks: visit the candidates in the order they lie on the disk (one sweep instead of a seek per file)
+            let mut pager: Box<dyn FnMut() -> Result<Option<FileRow>> + '_> = if cfg.physical_order {
+                let mut order = if fetch_full { store.full_order(gen)? } else { store.quick_order(gen)? };
+                order.sort_unstable();
+                Box::new(paged_ids(order.into_iter().map(|(_, id)| id).collect(), move |ids| store.rows_by_ids(ids)))
+            } else {
+                Box::new(paged(move |after, n| if fetch_full { store.rows_needing_full(gen, after, n) } else { store.rows_needing_quick(gen, after, n) }))
+            };
             run_pool(
                 cfg.io_threads,
                 cancel,

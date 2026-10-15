@@ -1140,7 +1140,7 @@ checksum = "edf234dd1594d6dd434a8fb8cada51ddbbc593e40e4a01556a0b31c62da2775b"
 
 [[package]]
 name = "dupelens-app"
-version = "0.2.1"
+version = "0.4.0"
 dependencies = [
  "chrono",
  "dupelens-core",
@@ -1155,7 +1155,7 @@ dependencies = [
 
 [[package]]
 name = "dupelens-core"
-version = "0.2.1"
+version = "0.4.0"
 dependencies = [
  "blake3",
  "crossbeam-channel",
@@ -1175,7 +1175,7 @@ dependencies = [
 
 [[package]]
 name = "dupelens-keygen"
-version = "0.2.1"
+version = "0.4.0"
 dependencies = [
  "dupelens-core",
  "ed25519-dalek",
@@ -1375,7 +1375,7 @@ checksum = "1d674e81391d1e1ab681a28d99df07927c6d4aa5b027d7da16ba32d1d21ecd99"
 
 [[package]]
 name = "fixture-gen"
-version = "0.2.1"
+version = "0.4.0"
 dependencies = [
  "dupelens-core",
  "image",
@@ -4249,6 +4249,7 @@ dependencies = [
  "const-field-offset",
  "i-slint-backend-linuxkms",
  "i-slint-backend-selector",
+ "i-slint-backend-winit",
  "i-slint-common",
  "i-slint-core",
  "i-slint-core-macros",

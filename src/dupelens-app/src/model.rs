@@ -42,10 +42,10 @@ impl GroupView {
                     _ => ("Matched by fingerprint only", true),
                 }
             };
-            (format!("Duplicate group {} · {} photos", pos + 1, self.files.len()), sub, badge.to_string(), warn)
+            (format!("Duplicate group {} · {} files", pos + 1, self.files.len()), sub, badge.to_string(), warn)
         } else {
             let badge = if self.stale { "From last session · rescan to refresh" } else { "Look alike · not identical" };
-            (format!("Similar group {} · {} photos", pos + 1, self.files.len()), "Compare before removing anything".to_string(), badge.to_string(), true)
+            (format!("Similar group {} · {} files", pos + 1, self.files.len()), "Compare before removing anything".to_string(), badge.to_string(), true)
         }
     }
 }
@@ -107,6 +107,8 @@ pub struct Shared {
     pub failed: HashSet<i64>,
     /// (similar tab?, group, file) of the photo shown in the details panel
     pub current: Option<(bool, usize, usize)>,
+    /// Files in these folders are never marked or removed.
+    pub protected: dupelens_core::walk::ProtectedFolders,
 }
 
 impl Shared {
@@ -149,6 +151,19 @@ impl ResultsModel {
     pub fn new(shared: Rc<RefCell<Shared>>, similar: bool) -> Rc<Self> {
         Rc::new(Self { shared, similar, notify: ModelNotify::default() })
     }
+}
+
+/// Card colour of a file kind that has no picture preview.
+pub fn kind_tint(c: dupelens_core::kinds::Category) -> slint::Color {
+    use dupelens_core::kinds::Category::*;
+    let (r, g, b) = match c {
+        Video => (109, 40, 217),
+        Audio => (14, 116, 144),
+        Document => (180, 83, 9),
+        Archive => (75, 85, 99),
+        _ => (107, 114, 128),
+    };
+    slint::Color::from_rgb_u8(r, g, b)
 }
 
 pub fn file_name(f: &GroupFile) -> String {
@@ -199,13 +214,19 @@ impl Model for ResultsModel {
                     }
                 }
                 let thumb = s.thumb(f.file_id);
+                let cat = dupelens_core::kinds::category_of(&f.path);
+                let ext = dupelens_core::kinds::ext_of(&f.path).to_uppercase();
                 Photo {
                     title: file_name(f).into(),
                     meta: meta.into(),
                     folder: short_folder(f).into(),
-                    state: if thumb.is_some() { 1 } else if s.failed.contains(&f.file_id) { 2 } else { 0 },
+                    ext: if ext.is_empty() { "FILE".into() } else { ext.chars().take(5).collect::<String>().into() },
+                    kindname: cat.label().into(),
+                    tint: kind_tint(cat),
+                    state: if !cat.has_preview() { 3 } else if thumb.is_some() { 1 } else if s.failed.contains(&f.file_id) { 2 } else { 0 },
                     thumb: thumb.unwrap_or_default(),
                     selected,
+                    protected: s.protected.contains(&f.path),
                     keep: !selected && any_selected,
                     current: s.current == Some((self.similar, g as usize, fi)),
                 }

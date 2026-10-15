@@ -1,0 +1,10 @@
+﻿session 1 scan: 
+banner: Results from your last session. You can still remove from here (every file is re-checked first), or scan again.
+'Scan again' button on the banner: True
+one-click button present and enabled: True
+review: Free version: 15 of 15 removals left today | 62 files (3.0 MB) will be removed. Every group keeps at least one copy. | You selected 62 files but the free version can remove only 15 more today (15 per day). Untick some files, or enter a licence key to remove without limits.
+Confirm enabled while over the free limit: False
+after trimming: 15 files (967.5 KB) will be removed. Every group keeps at least one copy.
+Confirm enabled after trimming: True
+report: 15 of 15 files removed. 15 files were moved to a "DupeLens Removed Files" folder on the same drive; restore them any time from History.
+banner now: Free version: 0 of 15 removals left today

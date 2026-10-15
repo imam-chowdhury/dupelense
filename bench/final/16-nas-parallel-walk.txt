@@ -1,0 +1,21 @@
+### walk threads = 1
+first_scan	run=1	11.806s	files=15249	exact_groups=9	similar_groups=0	bytes_read=33918838	hashed_fresh=234	unreadable=0
+  phase Enumerate	7.632s
+### walk threads = 4
+first_scan	run=1	4.584s	files=15249	exact_groups=9	similar_groups=0	bytes_read=33918838	hashed_fresh=234	unreadable=0
+  phase Enumerate	3.214s
+### walk threads = 8
+first_scan	run=1	2.309s	files=15249	exact_groups=9	similar_groups=0	bytes_read=33918838	hashed_fresh=234	unreadable=0
+  phase Enumerate	1.173s
+### walk threads = 16
+first_scan	run=1	4.120s	files=15249	exact_groups=9	similar_groups=0	bytes_read=33918838	hashed_fresh=234	unreadable=0
+  phase Enumerate	2.356s
+### walk threads = 32
+first_scan	run=1	1.516s	files=15249	exact_groups=9	similar_groups=0	bytes_read=33918838	hashed_fresh=234	unreadable=0
+  phase Enumerate	0.720s
+walk=16    phase Enumerate	4.016s
+walk=32    phase Enumerate	3.181s
+walk=16    phase Enumerate	3.860s
+walk=32    phase Enumerate	1.283s
+walk=16    phase Enumerate	3.114s
+walk=32    phase Enumerate	0.795s

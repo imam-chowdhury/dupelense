@@ -5,9 +5,15 @@ export struct Photo {
     meta: string,
     folder: string,
     thumb: image,
+    // files that have no picture preview (state 3): badge text, kind name, colour
+    ext: string,
+    kindname: string,
+    tint: color,
     state: int,
     selected: bool,
     keep: bool,
+    // inside a protected folder: never marked, never removed
+    protected: bool,
     current: bool,
 }
 
@@ -24,6 +30,18 @@ export struct SimpleRow { a: string, b: string, c: string }
 
 export struct HistoryRow { title: string, sub: string, note: string, held: string }
 
+// One duplicate-folder finding: `copy` can go, `keep` stays.
+export struct FolderMatchRow {
+    copy: string,
+    keep: string,
+    how: string,
+    summary: string,
+    identical: bool,
+    marked: bool,
+    swapped: bool,
+    can-swap: bool,
+}
+
 // kind: 0 chosen folder, 1 folder inside it, 2 message line
 export struct FolderRow {
     kind: int,
@@ -37,6 +55,8 @@ export struct FolderRow {
     enabled: bool,
     note: string,
     subfolders: bool,
+    protected: bool,
+    protect-enabled: bool,
 }
 
 component NavItem inherits Rectangle {
@@ -120,6 +140,30 @@ component Tick inherits Rectangle {
     TouchArea { enabled: root.enabled; clicked => { tick-fs.focus(); root.toggled(!root.checked); } }
 }
 
+// "Protect" switch of a folder line.
+component ProtectToggle inherits HorizontalLayout {
+    in property <bool> checked;
+    in property <bool> enabled;
+    in property <string> label;
+    callback toggled(bool);
+    spacing: 6px;
+    Tick {
+        y: (parent.height - self.height) / 2;
+        checked: root.checked;
+        enabled: root.enabled;
+        label: "Protect " + root.label + ": its files are never removed";
+        toggled(v) => { root.toggled(v); }
+    }
+    Text {
+        text: "Protect";
+        vertical-alignment: center;
+        color: Palette.foreground;
+        opacity: root.enabled ? 1 : 0.55;
+        accessible-role: none;
+        TouchArea { enabled: root.enabled; clicked => { root.toggled(!root.checked); } }
+    }
+}
+
 // Open/close arrow of a folder line.
 component Disclosure inherits Rectangle {
     in property <bool> open;
@@ -153,6 +197,7 @@ component FolderRowView inherits Rectangle {
     callback check(bool);
     callback subfolders(bool);
     callback remove();
+    callback protect(bool);
     height: root.data.kind == 0 ? 48px : 32px;
     HorizontalLayout {
         padding-left: root.data.depth * 26px;
@@ -191,6 +236,12 @@ component FolderRowView inherits Rectangle {
                 TouchArea { enabled: !root.busy; clicked => { root.subfolders(!root.data.subfolders); } }
             }
         }
+        if root.data.kind == 0: ProtectToggle {
+            checked: root.data.protected;
+            enabled: root.data.protect-enabled && !root.busy;
+            label: root.data.label;
+            toggled(v) => { root.protect(v); }
+        }
         if root.data.kind == 0: Button {
             text: "Remove";
             enabled: !root.busy;
@@ -224,6 +275,12 @@ component FolderRowView inherits Rectangle {
             overflow: elide;
             horizontal-stretch: 1;
         }
+        if root.data.kind == 1: ProtectToggle {
+            checked: root.data.protected;
+            enabled: root.data.protect-enabled && !root.busy;
+            label: root.data.label;
+            toggled(v) => { root.protect(v); }
+        }
         if root.data.kind == 2: Text {
             text: root.data.label;
             vertical-alignment: center;
@@ -233,6 +290,43 @@ component FolderRowView inherits Rectangle {
             opacity: 0.6;
             overflow: elide;
             horizontal-stretch: 1;
+        }
+    }
+}
+
+// One duplicate-folder finding.
+component FolderMatchView inherits Rectangle {
+    in property <FolderMatchRow> data;
+    callback toggle();
+    callback swap();
+    callback open();
+    height: 96px;
+    border-radius: 8px;
+    border-width: root.data.marked ? 2px : 1px;
+    border-color: root.data.marked ? #dc2626 : Palette.border;
+    background: root.data.marked ? #dc26260d : transparent;
+    HorizontalLayout {
+        padding: 12px;
+        spacing: 12px;
+        VerticalLayout {
+            horizontal-stretch: 1;
+            alignment: center;
+            spacing: 2px;
+            Text { text: root.data.copy; font-weight: 700; color: Palette.foreground; overflow: elide; }
+            Text { text: root.data.how; font-size: 12px; color: Palette.foreground; opacity: 0.7; }
+            Text { text: root.data.keep; font-weight: 600; color: #15803d; overflow: elide; }
+            Text { text: root.data.summary; font-size: 12px; color: Palette.foreground; opacity: 0.7; overflow: elide; }
+        }
+        VerticalLayout {
+            alignment: center;
+            spacing: 6px;
+            width: 190px;
+            Button { text: root.data.marked ? "Unmark" : "Mark the copy for removal"; primary: !root.data.marked; clicked => { root.toggle(); } accessible-label: (root.data.marked ? "Unmark folder " : "Mark folder for removal: ") + root.data.copy; }
+            HorizontalLayout {
+                spacing: 6px;
+                Button { text: "Show folder"; clicked => { root.open(); } accessible-label: "Show folder " + root.data.copy; }
+                if root.data.can-swap: Button { text: root.data.swapped ? "Undo swap" : "Remove the other"; clicked => { root.swap(); } accessible-label: "Remove the other folder of this identical pair instead"; }
+            }
         }
     }
 }
@@ -279,8 +373,8 @@ component PhotoCard inherits Rectangle {
     height: 222px;
     border-radius: 10px;
     background: Palette.control-background;
-    border-width: (card.selected || card.keep) ? 3px : (card.current ? 2px : 1px);
-    border-color: card.selected ? #dc2626 : (card.keep ? #16a34a : (card.current ? Palette.accent-background : Palette.border));
+    border-width: (card.selected || card.keep || card.protected) ? 3px : (card.current ? 2px : 1px);
+    border-color: card.protected ? #2563eb : (card.selected ? #dc2626 : (card.keep ? #16a34a : (card.current ? Palette.accent-background : Palette.border)));
     drop-shadow-blur: card.current ? 10px : 0px;
     drop-shadow-color: #00000033;
     init => { root.appeared(); }
@@ -299,7 +393,7 @@ component PhotoCard inherits Rectangle {
         }
         accessible-role: list-item;
         accessible-action-default => { root.clicked(); }
-        accessible-label: card.title + ", " + card.meta + ", " + card.folder + ", " + (card.selected ? "marked for removal" : (card.keep ? "kept" : "not marked"));
+        accessible-label: card.title + ", " + card.meta + ", " + card.folder + ", " + (card.protected ? "in a protected folder, never removed" : (card.selected ? "marked for removal" : (card.keep ? "kept" : "not marked")));
     }
     ta := TouchArea {
         clicked => { fs.focus(); root.clicked(); }
@@ -316,8 +410,17 @@ component PhotoCard inherits Rectangle {
         Image { source: card.thumb; width: 100%; height: 100%; image-fit: cover; }
         if card.state == 0: Text { text: "Loading preview…"; color: #6b7280; font-size: 12px; horizontal-alignment: center; vertical-alignment: center; }
         if card.state == 2: Text { text: "Can't show a preview\nclick for details"; color: #6b7280; font-size: 12px; horizontal-alignment: center; vertical-alignment: center; }
+        if card.state == 3: Rectangle {
+            background: card.tint;
+            VerticalLayout {
+                alignment: center;
+                spacing: 4px;
+                Text { text: card.ext; color: #ffffff; font-size: 30px; font-weight: 800; horizontal-alignment: center; }
+                Text { text: card.kindname; color: #ffffffd0; font-size: 12px; horizontal-alignment: center; }
+            }
+        }
     }
-    Rectangle {
+    if !card.protected: Rectangle {
         x: 12px;
         y: 12px;
         width: 26px;
@@ -332,8 +435,9 @@ component PhotoCard inherits Rectangle {
             toggled(v) => { root.toggled(v); }
         }
     }
-    if card.keep: Pill { x: parent.width - self.width - 12px; y: 13px; text: "Keep"; fg: #ffffff; bg: #16a34a; }
-    if card.selected: Pill { x: parent.width - self.width - 12px; y: 13px; text: "Remove"; fg: #ffffff; bg: #dc2626; }
+    if card.protected: Pill { x: parent.width - self.width - 12px; y: 13px; text: "Protected"; fg: #ffffff; bg: #2563eb; }
+    if card.keep && !card.protected: Pill { x: parent.width - self.width - 12px; y: 13px; text: "Keep"; fg: #ffffff; bg: #16a34a; }
+    if card.selected && !card.protected: Pill { x: parent.width - self.width - 12px; y: 13px; text: "Remove"; fg: #ffffff; bg: #dc2626; }
     VerticalLayout {
         x: 10px;
         y: 148px;
@@ -395,6 +499,7 @@ component ResultsPage inherits Rectangle {
     in property <bool> current-selected;
     in property <image> preview;
     in property <bool> preview-loading;
+    in property <string> preview-note;
     in property <string> preview-title;
     in property <[SimpleRow]> details;
     in-out property <length> scroll-y <=> list.content-y;
@@ -412,6 +517,8 @@ component ResultsPage inherits Rectangle {
     callback compare();
     callback keep-current();
     callback toggle-current();
+    callback clean-all();
+    callback rescan();
     changed cols => { root.cols-changed(self.cols); }
     init => { root.cols-changed(self.cols); }
 
@@ -425,8 +532,14 @@ component ResultsPage inherits Rectangle {
             if root.banner != "": Rectangle {
                 background: #fef3c7;
                 border-radius: 6px;
-                height: 32px;
-                Text { x: 12px; text: root.banner; color: #78350f; vertical-alignment: center; width: parent.width - 24px; overflow: elide; }
+                height: 40px;
+                HorizontalLayout {
+                    padding-left: 12px;
+                    padding-right: 6px;
+                    spacing: 10px;
+                    Text { text: root.banner; color: #78350f; vertical-alignment: center; overflow: elide; horizontal-stretch: 1; }
+                    VerticalLayout { alignment: center; Button { text: "Scan again"; height: 30px; clicked => { root.rescan(); } } }
+                }
             }
             Rectangle {
                 height: 48px;
@@ -448,9 +561,10 @@ component ResultsPage inherits Rectangle {
                 height: 34px;
                 ComboBox { model: root.rules; current-index <=> root.rule-index; min-width: 230px; accessible-label: "Which copy to keep"; }
                 Button { text: "Mark extra copies"; clicked => { root.apply-rule(); } enabled: root.can-act; }
+                Button { text: "Review and remove all extra copies…"; primary: true; clicked => { root.clean-all(); } enabled: root.can-act; accessible-label: "Mark all extra copies and open the review before removing"; }
                 Button { text: "Unmark all"; clicked => { root.clear-selection(); } enabled: root.has-selection; }
                 Rectangle { horizontal-stretch: 1; }
-                Text { text: "Click a photo to preview · double-click to open"; font-size: 11px; color: Palette.foreground; opacity: 0.6; vertical-alignment: center; }
+                Text { text: "Click a file to preview · double-click to open"; font-size: 11px; color: Palette.foreground; opacity: 0.6; vertical-alignment: center; }
             }
             if root.model.length == 0: Rectangle {
                 vertical-stretch: 1;
@@ -480,8 +594,9 @@ component ResultsPage inherits Rectangle {
                     border-radius: 8px;
                     clip: true;
                     Image { source: root.preview; width: 100%; height: 100%; image-fit: contain; }
-                    if !root.has-current: Text { text: "Select a photo to preview it"; color: #d1d5db; horizontal-alignment: center; vertical-alignment: center; }
+                    if !root.has-current: Text { text: "Select a file to preview it"; color: #d1d5db; horizontal-alignment: center; vertical-alignment: center; }
                     if root.has-current && root.preview-loading: Text { text: "Loading…"; color: #d1d5db; horizontal-alignment: center; vertical-alignment: center; }
+                    if root.has-current && !root.preview-loading && root.preview-note != "": Text { text: root.preview-note; color: #d1d5db; horizontal-alignment: center; vertical-alignment: center; wrap: word-wrap; }
                 }
                 Text { text: root.preview-title; font-weight: 700; color: Palette.foreground; overflow: elide; }
                 HorizontalLayout {
@@ -602,6 +717,7 @@ export component AppWindow inherits Window {
     in property <bool> current-selected;
     in property <image> preview;
     in property <bool> preview-loading;
+    in property <string> preview-note;
     in property <string> preview-title;
     in property <[SimpleRow]> details;
     in-out property <bool> compare-visible: false;
@@ -644,6 +760,13 @@ export component AppWindow inherits Window {
     in property <[FolderRow]> folder-rows;
     in-out property <string> extensions-text;
     in-out property <bool> follow-links: false;
+    in-out property <bool> kind-pictures: true;
+    in-out property <bool> kind-videos: true;
+    in-out property <bool> kind-audio: true;
+    in-out property <bool> kind-documents: true;
+    in-out property <bool> kind-archives: true;
+    in-out property <bool> kind-other: false;
+    in-out property <int> min-size-mode: 0;
     in-out property <bool> verify-bytes: true;
     in-out property <int> io-mode: 0;
     in property <string> data-folder-text;
@@ -708,6 +831,20 @@ export component AppWindow inherits Window {
     callback activate-key();
     callback buy-now();
     callback remove-license();
+    callback clean-all();
+    callback trim-plan();
+    callback folder-protect(int, bool);
+    callback folder-match-toggle(int);
+    callback folder-match-swap(int);
+    callback folder-match-open(int);
+    callback folder-mark-all();
+    callback folder-unmark-all();
+    in property <[FolderMatchRow]> folder-matches;
+    in property <string> folder-matches-summary;
+    in property <bool> folder-matches-busy;
+    in property <string> folder-count-text;
+    in property <string> plan-trim-label;
+    in property <bool> repaint-token;
     callback page-changed(int);
 
     VerticalLayout {
@@ -728,6 +865,7 @@ export component AppWindow inherits Window {
                 NavItem { label: "Scan"; active: root.page == 0; clicked => { root.page = 0; root.page-changed(0); } }
                 NavItem { label: "Exact duplicates"; count: root.exact-count-text; active: root.page == 1; clicked => { root.page = 1; root.page-changed(1); } }
                 NavItem { label: "Similar pictures"; count: root.similar-count-text; active: root.page == 2; clicked => { root.page = 2; root.page-changed(2); } }
+                NavItem { label: "Duplicate folders"; count: root.folder-count-text; active: root.page == 6; clicked => { root.page = 6; root.page-changed(6); } }
                 NavItem { label: "History"; active: root.page == 3; clicked => { root.page = 3; root.page-changed(3); } }
                 NavItem { label: "Settings"; active: root.page == 4; clicked => { root.page = 4; root.page-changed(4); } }
                 NavItem { label: "About"; active: root.page == 5; clicked => { root.page = 5; root.page-changed(5); } }
@@ -746,7 +884,7 @@ export component AppWindow inherits Window {
                     VerticalLayout {
                         spacing: 14px;
                         padding-right: 12px;
-                        Heading { text: "Find duplicate pictures"; }
+                        Heading { text: "Find duplicate files"; }
                         Hint { text: "Choose folders, then scan. Nothing is changed or removed until you review a list of exact actions and confirm."; }
                         Card {
                             VerticalLayout {
@@ -758,8 +896,8 @@ export component AppWindow inherits Window {
                                     Text { text: "Folders to scan"; font-weight: 700; color: Palette.foreground; vertical-alignment: center; horizontal-stretch: 1; }
                                     Button { text: "Add folder…"; clicked => { root.add-folder(); } enabled: !root.busy; }
                                 }
-                                if root.folders.length == 0: Hint { text: "No folders yet. Add the folders that hold your pictures. Folders inside another chosen folder are scanned only once."; }
-                                if root.folders.length > 0: Hint { text: "Open a folder with the arrow to see the folders inside it. Untick a folder to skip it and everything in it."; }
+                                if root.folders.length == 0: Hint { text: "No folders yet. Add the folders you want to clean up. Folders inside another chosen folder are scanned only once."; }
+                                if root.folders.length > 0: Hint { text: "Open a folder with the arrow to see the folders inside it. Untick a folder to skip it and everything in it. Tick Protect on a folder you want to keep as it is: its files are never removed, copies of them elsewhere can be."; }
                                 if root.folder-rows.length <= 14: VerticalLayout {
                                     for f[i] in root.folder-rows: FolderRowView {
                                         data: f;
@@ -767,6 +905,7 @@ export component AppWindow inherits Window {
                                         expand => { root.folder-expand(i); }
                                         check(v) => { root.folder-check(i, v); }
                                         subfolders(v) => { root.folder-subfolders(i, v); }
+                                        protect(v) => { root.folder-protect(i, v); }
                                         remove => { root.remove-folder(f.root); }
                                     }
                                 }
@@ -779,6 +918,7 @@ export component AppWindow inherits Window {
                                         expand => { root.folder-expand(i); }
                                         check(v) => { root.folder-check(i, v); }
                                         subfolders(v) => { root.folder-subfolders(i, v); }
+                                        protect(v) => { root.folder-protect(i, v); }
                                         remove => { root.remove-folder(f.root); }
                                     }
                                 }
@@ -809,8 +949,28 @@ export component AppWindow inherits Window {
                                 padding: 14px;
                                 spacing: 8px;
                                 Text { text: "What to look for"; font-weight: 700; color: Palette.foreground; }
-                                Text { text: "Exact duplicates are always checked: files whose contents are identical byte for byte."; color: Palette.foreground; wrap: word-wrap; }
-                                CheckBox { text: "Also find similar pictures (resized, re-saved or rotated copies)"; checked <=> root.similar-on; enabled: !root.busy; toggled => { root.settings-changed(); } }
+                                Text { text: "Exact duplicates are always checked: files whose contents are identical byte for byte. Choose which kinds of files to look at:"; color: Palette.foreground; wrap: word-wrap; }
+                                HorizontalLayout {
+                                    spacing: 18px;
+                                    alignment: start;
+                                    CheckBox { text: "Pictures"; checked <=> root.kind-pictures; enabled: !root.busy; toggled => { root.settings-changed(); } }
+                                    CheckBox { text: "Videos"; checked <=> root.kind-videos; enabled: !root.busy; toggled => { root.settings-changed(); } }
+                                    CheckBox { text: "Audio"; checked <=> root.kind-audio; enabled: !root.busy; toggled => { root.settings-changed(); } }
+                                    CheckBox { text: "Documents (PDF, Office, text)"; checked <=> root.kind-documents; enabled: !root.busy; toggled => { root.settings-changed(); } }
+                                }
+                                HorizontalLayout {
+                                    spacing: 18px;
+                                    alignment: start;
+                                    CheckBox { text: "Archives (ZIP, RAR, ISO…)"; checked <=> root.kind-archives; enabled: !root.busy; toggled => { root.settings-changed(); } }
+                                    CheckBox { text: "All other files"; checked <=> root.kind-other; enabled: !root.busy; toggled => { root.settings-changed(); } }
+                                }
+                                Hint { text: "Programs and system files (.exe, .dll…) and folders such as .git, node_modules and AppData are always left alone, because removing one copy could break software."; }
+                                HorizontalLayout {
+                                    spacing: 12px;
+                                    Text { text: "Ignore files smaller than"; vertical-alignment: center; color: Palette.foreground; }
+                                    ComboBox { model: ["Nothing (look at every file)", "10 KB", "100 KB", "1 MB"]; current-index <=> root.min-size-mode; selected(v) => { root.settings-changed(); } enabled: !root.busy; min-width: 220px; accessible-label: "Ignore files smaller than"; }
+                                }
+                                CheckBox { text: "Also find similar pictures (resized, re-saved or rotated copies; pictures only)"; checked <=> root.similar-on; enabled: !root.busy; toggled => { root.settings-changed(); } }
                                 if root.similar-on: HorizontalLayout {
                                     spacing: 12px;
                                     Text { text: "Strictness"; vertical-alignment: center; color: Palette.foreground; }
@@ -871,7 +1031,7 @@ export component AppWindow inherits Window {
 
                 if root.page == 1: ResultsPage {
                     title: "Exact duplicates";
-                    explainer: "These photos are identical byte for byte. Keep one copy of each; the green one stays, the red ones go.";
+                    explainer: "These files are identical byte for byte. Keep one copy of each; the green one stays, the red ones go.";
                     summary: root.exact-summary;
                     banner: root.exact-banner;
                     empty-text: root.busy ? "Scanning…" : "No exact duplicates to show. Run a scan from the Scan page.";
@@ -886,6 +1046,7 @@ export component AppWindow inherits Window {
                     current-selected: root.current-selected;
                     preview: root.preview;
                     preview-loading: root.preview-loading;
+                    preview-note: root.preview-note;
                     preview-title: root.preview-title;
                     details: root.details;
                     cols-changed(n) => { root.cols-changed(false, n); }
@@ -894,6 +1055,8 @@ export component AppWindow inherits Window {
                     card-opened(r, c) => { root.card-opened(false, r, c); }
                     need-thumb(r, c) => { root.need-thumb(false, r, c); }
                     apply-rule => { root.apply-rule(); }
+                    clean-all => { root.clean-all(); }
+                    rescan => { root.page = 0; root.page-changed(0); root.start-scan(); }
                     clear-selection => { root.clear-selection(); }
                     review => { root.review(); }
                     reveal => { root.reveal(); }
@@ -919,6 +1082,7 @@ export component AppWindow inherits Window {
                     current-selected: root.current-selected;
                     preview: root.preview;
                     preview-loading: root.preview-loading;
+                    preview-note: root.preview-note;
                     preview-title: root.preview-title;
                     details: root.details;
                     cols-changed(n) => { root.cols-changed(true, n); }
@@ -927,6 +1091,8 @@ export component AppWindow inherits Window {
                     card-opened(r, c) => { root.card-opened(true, r, c); }
                     need-thumb(r, c) => { root.need-thumb(true, r, c); }
                     apply-rule => { root.apply-rule(); }
+                    clean-all => { root.clean-all(); }
+                    rescan => { root.page = 0; root.page-changed(0); root.start-scan(); }
                     clear-selection => { root.clear-selection(); }
                     review => { root.review(); }
                     reveal => { root.reveal(); }
@@ -934,6 +1100,48 @@ export component AppWindow inherits Window {
                     compare => { root.compare-open(); }
                     keep-current => { root.keep-current(); }
                     toggle-current => { root.toggle-current(); }
+                }
+
+                if root.page == 6: VerticalLayout {
+                    spacing: 8px;
+                    Heading { text: "Duplicate folders"; }
+                    Hint { text: "A folder listed here is a complete copy of another folder: every file in it is also in the other folder, at the same place. Marking the copy removes only files that exist in the other folder, so nothing is lost. Only exact duplicates count, and a folder that holds even one file that is not a duplicate is never listed."; }
+                    Rectangle {
+                        height: 48px;
+                        border-radius: 8px;
+                        background: #fff7ed;
+                        border-width: 1px;
+                        border-color: #fed7aa;
+                        HorizontalLayout {
+                            padding-left: 14px;
+                            padding-right: 8px;
+                            spacing: 14px;
+                            Text { text: root.folder-matches-summary; color: #9a3412; font-weight: 700; vertical-alignment: center; overflow: elide; }
+                            Text { text: root.selection-text; color: Palette.foreground; opacity: 0.8; font-size: 12px; vertical-alignment: center; horizontal-stretch: 1; overflow: elide; }
+                            Button { text: "Review and remove…"; primary: true; enabled: root.has-selection; clicked => { root.review(); } y: 7px; height: 34px; }
+                        }
+                    }
+                    HorizontalLayout {
+                        spacing: 8px;
+                        height: 34px;
+                        Button { text: "Mark all copies"; enabled: root.folder-matches.length > 0 && !root.busy; clicked => { root.folder-mark-all(); } }
+                        Button { text: "Unmark all"; enabled: root.has-selection; clicked => { root.folder-unmark-all(); } }
+                        Rectangle { horizontal-stretch: 1; }
+                        Text { text: root.folder-matches-busy ? "Looking for duplicate folders…" : ""; font-size: 12px; color: Palette.foreground; opacity: 0.7; vertical-alignment: center; }
+                    }
+                    if root.folder-matches.length == 0: Rectangle {
+                        vertical-stretch: 1;
+                        Text { text: root.folder-matches-busy ? "Looking…" : "No duplicate folders to show. Run a scan first. A folder is listed only when all of its files are exact duplicates of files in one other folder."; color: Palette.foreground; opacity: 0.7; horizontal-alignment: center; vertical-alignment: center; wrap: word-wrap; width: parent.width - 40px; }
+                    }
+                    if root.folder-matches.length > 0: ListView {
+                        vertical-stretch: 1;
+                        for m[i] in root.folder-matches: FolderMatchView {
+                            data: m;
+                            toggle => { root.folder-match-toggle(i); }
+                            swap => { root.folder-match-swap(i); }
+                            open => { root.folder-match-open(i); }
+                        }
+                    }
                 }
 
                 if root.page == 3: VerticalLayout {
@@ -980,7 +1188,7 @@ export component AppWindow inherits Window {
                                 padding: 14px;
                                 spacing: 8px;
                                 Text { text: "DupeLens " + root.app-version; font-weight: 700; color: Palette.foreground; }
-                                Text { text: "Finds exact duplicate pictures and look-alike pictures, and removes the extras safely."; color: Palette.foreground; wrap: word-wrap; }
+                                Text { text: "Finds exact duplicate files of any kind (pictures, videos, audio, documents and more) and look-alike pictures, and removes the extras safely."; color: Palette.foreground; wrap: word-wrap; }
                             }
                         }
                         Card {
@@ -1055,14 +1263,14 @@ export component AppWindow inherits Window {
                                 padding: 14px;
                                 spacing: 8px;
                                 Text { text: "Scanning"; font-weight: 700; color: Palette.foreground; }
-                                Text { text: "File types to include (separated by spaces)"; color: Palette.foreground; }
-                                LineEdit { text <=> root.extensions-text; edited(t) => { root.settings-changed(); } accessible-label: "File types"; }
+                                Text { text: "Extra file types to scan, e.g. psd dwg (separated by spaces). They are added to the kinds chosen on the Scan page."; color: Palette.foreground; wrap: word-wrap; }
+                                LineEdit { text <=> root.extensions-text; edited(t) => { root.settings-changed(); } accessible-label: "Extra file types"; }
                                 CheckBox { text: "Check exact matches byte by byte (recommended)"; checked <=> root.verify-bytes; toggled => { root.settings-changed(); } }
                                 CheckBox { text: "Follow shortcuts and junction links (can scan the same pictures twice)"; checked <=> root.follow-links; toggled => { root.settings-changed(); } }
                                 HorizontalLayout {
                                     spacing: 12px;
                                     Text { text: "Disk reading"; vertical-alignment: center; color: Palette.foreground; }
-                                    ComboBox { model: ["Automatic (gentle on hard disks)", "One file at a time", "Up to 4 files at a time", "Up to 8 files at a time"]; current-index <=> root.io-mode; selected(v) => { root.settings-changed(); } min-width: 280px; accessible-label: "Disk reading"; }
+                                    ComboBox { model: ["Automatic (tuned for your drives)", "One file at a time", "Up to 4 files at a time", "Up to 8 files at a time"]; current-index <=> root.io-mode; selected(v) => { root.settings-changed(); } min-width: 280px; accessible-label: "Disk reading"; }
                                 }
                             }
                         }
@@ -1150,6 +1358,7 @@ export component AppWindow inherits Window {
                     alignment: end;
                     if !root.executing: Button { text: "Cancel"; clicked => { root.cancel-plan(); } }
                     if root.executing: Button { text: "Stop"; clicked => { root.cancel-exec(); } }
+                    if root.plan-trim-label != "" && !root.executing: Button { text: root.plan-trim-label; primary: true; clicked => { root.trim-plan(); } }
                     if root.plan-blocked != "" && !root.executing: Button { text: "Enter key…"; clicked => { root.open-key-dialog(); } }
                     Button { text: "Confirm"; primary: true; enabled: root.plan-blocked == "" && !root.executing && (root.action-index != 3 || root.perm-confirmed) && (root.action-index != 2 || root.move-dest != ""); clicked => { root.confirm-plan(); } }
                 }
@@ -1230,7 +1439,7 @@ export component AppWindow inherits Window {
                 spacing: 10px;
                 height: 36px;
                 Text { text: root.compare-title; color: #ffffff; font-size: 18px; font-weight: 700; vertical-alignment: center; horizontal-stretch: 1; overflow: elide; }
-                Button { text: "Next photo in group"; enabled: root.cmp-can-next; clicked => { root.compare-next(); } }
+                Button { text: "Next file in group"; enabled: root.cmp-can-next; clicked => { root.compare-next(); } }
                 Button { text: "Close"; primary: true; clicked => { root.compare-visible = false; } }
             }
             HorizontalLayout {
@@ -1281,6 +1490,12 @@ export component AppWindow inherits Window {
                 }
             }
         }
+    }
+
+    if root.repaint-token: Rectangle {
+        width: parent.width;
+        height: parent.height;
+        background: #01000000;
     }
 
     if root.key-visible: Rectangle {

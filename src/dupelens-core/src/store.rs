@@ -15,7 +15,7 @@ use std::path::{Path, PathBuf};
 
 /// v1: initial. v2: composite indexes replace idx_files_seen (SQLite picked the unselective single-column
 /// index and scanned the whole table per lookup; measured 5.5 s of the 10k-file partial-hash phase).
-pub const SCHEMA_VERSION: i64 = 3;
+pub const SCHEMA_VERSION: i64 = 5;
 
 #[derive(Clone, Debug)]
 pub struct FileRow {
@@ -31,6 +31,8 @@ pub struct FileRow {
     pub width: Option<u32>,
     pub height: Option<u32>,
     pub selected: bool,
+    /// First cluster on the volume (0 = unknown); only filled in when the scan reads in physical order.
+    pub lcn: i64,
 }
 
 impl FileRow {
@@ -86,7 +88,7 @@ pub struct Store {
     conn: Connection,
 }
 
-const SELECT_ROW: &str = "id, path, size, mtime_ns, file_key, nlink, quick_hash, quick_is_full, full_hash, width, height, selected";
+const SELECT_ROW: &str = "id, path, size, mtime_ns, file_key, nlink, quick_hash, quick_is_full, full_hash, width, height, selected, lcn";
 
 fn blob32(v: Option<Vec<u8>>) -> Option<Hash32> {
     v.and_then(|b| b.try_into().ok())
@@ -106,6 +108,7 @@ fn map_row(r: &Row) -> rusqlite::Result<FileRow> {
         width: r.get::<_, Option<i64>>(9)?.map(|n| n as u32),
         height: r.get::<_, Option<i64>>(10)?.map(|n| n as u32),
         selected: r.get::<_, i64>(11)? != 0,
+        lcn: r.get(12)?,
     })
 }
 
@@ -195,6 +198,20 @@ impl Store {
                  PRAGMA user_version=3;",
             )?;
         }
+        if v < 4 {
+            // v4: file kind (see `kinds`). Every row written before this version was a picture.
+            conn.execute_batch(
+                "ALTER TABLE files ADD COLUMN kind INTEGER NOT NULL DEFAULT 1;
+                 PRAGMA user_version=4;",
+            )?;
+        }
+        if v < 5 {
+            // v5: where the file starts on the disk, used to read hard disks in one sweep.
+            conn.execute_batch(
+                "ALTER TABLE files ADD COLUMN lcn INTEGER NOT NULL DEFAULT 0;
+                 PRAGMA user_version=5;",
+            )?;
+        }
         let st = Store { conn };
         // Perceptual signatures are only comparable within one version of the analysis pipeline.
         let have: Option<String> = st.conn.query_row("SELECT value FROM meta WHERE key='analysis_version'", [], |r| r.get(0)).optional()?;
@@ -243,21 +260,21 @@ impl Store {
         match existing {
             None => {
                 self.conn
-                    .prepare_cached("INSERT INTO files(path,path_key,size,mtime_ns,first_gen,seen_gen) VALUES(?1,?2,?3,?4,?5,?5)")?
-                    .execute(params![path, key, f.size as i64, f.mtime_ns, gen])?;
+                    .prepare_cached("INSERT INTO files(path,path_key,size,mtime_ns,first_gen,seen_gen,kind) VALUES(?1,?2,?3,?4,?5,?5,?6)")?
+                    .execute(params![path, key, f.size as i64, f.mtime_ns, gen, f.kind as i64])?;
                 Ok(Change::Added)
             }
             Some((id, size, mtime)) if size == f.size as i64 && mtime == f.mtime_ns => {
-                self.conn.prepare_cached("UPDATE files SET path=?1, seen_gen=?2 WHERE id=?3")?.execute(params![path, gen, id])?;
+                self.conn.prepare_cached("UPDATE files SET path=?1, seen_gen=?2, kind=?4 WHERE id=?3")?.execute(params![path, gen, id, f.kind as i64])?;
                 Ok(Change::Unchanged)
             }
             Some((id, ..)) => {
                 self.conn
                     .prepare_cached(
                         "UPDATE files SET path=?1,size=?2,mtime_ns=?3,seen_gen=?4,file_key=NULL,nlink=NULL,quick_hash=NULL,quick_is_full=0,
-                         full_hash=NULL,hash_gen=NULL,width=NULL,height=NULL,dhash=NULL,ahash=NULL,sig=NULL,decode_error=NULL WHERE id=?5",
+                         full_hash=NULL,hash_gen=NULL,width=NULL,height=NULL,dhash=NULL,ahash=NULL,sig=NULL,decode_error=NULL,kind=?6,lcn=0 WHERE id=?5",
                     )?
-                    .execute(params![path, f.size as i64, f.mtime_ns, gen, id])?;
+                    .execute(params![path, f.size as i64, f.mtime_ns, gen, id, f.kind as i64])?;
                 Ok(Change::Changed)
             }
         }
@@ -355,7 +372,7 @@ impl Store {
     }
 
     /// Record identity; if a previously known identity differs the file was replaced -> drop cached hashes.
-    pub fn set_identity(&self, id: i64, key: &str, nlink: u32) -> Result<bool> {
+    pub fn set_identity(&self, id: i64, key: &str, nlink: u32, lcn: i64) -> Result<bool> {
         let old: Option<String> = self.conn.query_row("SELECT file_key FROM files WHERE id=?1", params![id], |r| r.get(0))?;
         let replaced = old.as_deref().map(|o| o != key).unwrap_or(false);
         if replaced {
@@ -364,7 +381,7 @@ impl Store {
                 params![id],
             )?;
         }
-        self.conn.execute("UPDATE files SET file_key=?1,nlink=?2 WHERE id=?3", params![key, nlink, id])?;
+        self.conn.execute("UPDATE files SET file_key=?1,nlink=?2,lcn=?4 WHERE id=?3", params![key, nlink, id, lcn])?;
         Ok(replaced)
     }
 
@@ -386,6 +403,39 @@ impl Store {
             ),
             params![gen, after, limit as i64],
         )
+    }
+
+    /// (first cluster, id) of every candidate row still needing a quick hash, for reading in physical order.
+    pub fn quick_order(&self, gen: i64) -> Result<Vec<(i64, i64)>> {
+        let mut st = self.conn.prepare(&format!(
+            "SELECT lcn, id FROM files WHERE seen_gen=?1 AND quick_hash IS NULL AND size IN
+             (SELECT size FROM files WHERE seen_gen=?1 GROUP BY size HAVING COUNT(DISTINCT {PHYS})>1)"
+        ))?;
+        let v = st.query_map(params![gen], |r| Ok((r.get(0)?, r.get(1)?)))?.collect::<std::result::Result<Vec<_>, _>>()?;
+        Ok(v)
+    }
+
+    /// Same for rows that need a full hash.
+    pub fn full_order(&self, gen: i64) -> Result<Vec<(i64, i64)>> {
+        let mut st = self.conn.prepare(
+            "SELECT f.lcn, f.id FROM files f WHERE seen_gen=?1 AND full_hash IS NULL AND quick_hash IS NOT NULL AND EXISTS
+             (SELECT 1 FROM files g WHERE g.seen_gen=?1 AND g.size=f.size AND g.quick_hash=f.quick_hash
+              AND COALESCE(g.file_key,'path:'||g.path_key) <> COALESCE(f.file_key,'path:'||f.path_key))",
+        )?;
+        let v = st.query_map(params![gen], |r| Ok((r.get(0)?, r.get(1)?)))?.collect::<std::result::Result<Vec<_>, _>>()?;
+        Ok(v)
+    }
+
+    /// Rows for the given ids, in the order of `ids`.
+    pub fn rows_by_ids(&self, ids: &[i64]) -> Result<Vec<FileRow>> {
+        if ids.is_empty() {
+            return Ok(vec![]);
+        }
+        let marks = vec!["?"; ids.len()].join(",");
+        let mut st = self.conn.prepare(&format!("SELECT {SELECT_ROW} FROM files WHERE id IN ({marks})"))?;
+        let mut by_id: std::collections::HashMap<i64, FileRow> =
+            st.query_map(rusqlite::params_from_iter(ids.iter()), map_row)?.collect::<std::result::Result<Vec<_>, _>>()?.into_iter().map(|r| (r.id, r)).collect();
+        Ok(ids.iter().filter_map(|i| by_id.remove(i)).collect())
     }
 
     /// Count of candidate rows still needing a quick hash (progress totals) and their byte total.
@@ -489,14 +539,36 @@ impl Store {
     // ---------- image analysis ----------
     pub fn rows_needing_image(&self, gen: i64, after: i64, limit: usize) -> Result<Vec<FileRow>> {
         self.rows(
-            &format!("SELECT {SELECT_ROW} FROM files WHERE seen_gen=?1 AND id>?2 AND dhash IS NULL AND decode_error IS NULL ORDER BY id LIMIT ?3"),
+            &format!("SELECT {SELECT_ROW} FROM files WHERE seen_gen=?1 AND id>?2 AND kind=1 AND dhash IS NULL AND decode_error IS NULL ORDER BY id LIMIT ?3"),
             params![gen, after, limit as i64],
         )
     }
 
+    /// Number of stored files whose first disk cluster is known.
+    pub fn files_with_lcn(&self) -> Result<u64> {
+        let n: i64 = self.conn.query_row("SELECT COUNT(*) FROM files WHERE lcn>0", [], |r| r.get(0))?;
+        Ok(n as u64)
+    }
+
+    /// How many files the last scan stored below `dir` (any depth).
+    pub fn count_files_under(&self, dir: &Path) -> Result<u64> {
+        let gen = self.current_generation()?;
+        let k = path_key(dir);
+        let k = k.trim_end_matches('\\');
+        let (lo, hi) = (format!("{k}\\"), format!("{k}]"));
+        let n: i64 = self.conn.query_row("SELECT COUNT(*) FROM files WHERE seen_gen=?1 AND path_key>=?2 AND path_key<?3", params![gen, lo, hi], |r| r.get(0))?;
+        Ok(n as u64)
+    }
+
+    /// Number of stored files of one kind (see `kinds`).
+    pub fn count_by_kind(&self, kind: u8) -> Result<u64> {
+        let n: i64 = self.conn.query_row("SELECT COUNT(*) FROM files WHERE kind=?1", params![kind as i64], |r| r.get(0))?;
+        Ok(n as u64)
+    }
+
     pub fn image_workload(&self, gen: i64) -> Result<(u64, u64)> {
         let (n, b): (i64, Option<i64>) = self.conn.query_row(
-            "SELECT COUNT(*), SUM(size) FROM files WHERE seen_gen=?1 AND dhash IS NULL AND decode_error IS NULL",
+            "SELECT COUNT(*), SUM(size) FROM files WHERE seen_gen=?1 AND kind=1 AND dhash IS NULL AND decode_error IS NULL",
             params![gen],
             |r| Ok((r.get(0)?, r.get(1)?)),
         )?;

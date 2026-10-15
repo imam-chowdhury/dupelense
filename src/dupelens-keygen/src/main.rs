@@ -68,14 +68,25 @@ fn run() -> Result<(), String> {
             let key = license::issue(&seed, name, id, license::today_issued_days(), 1).map_err(|e| e.to_string())?;
             // prove the key works against the program's built-in public key before handing it out
             let lic = license::verify(&key).map_err(|e| format!("the new key does not verify against the built-in public key ({e}); was PUBLIC_KEY updated and the program rebuilt?"))?;
+            // The key is shown first: a locked log file (for example issued.csv open in Excel) must never lose a key that exists.
+            println!("{key}\n\nlicensed to: {}\nid: {}  issued: {}", lic.name, lic.id, lic.issued);
             let log = keys_dir().join("issued.csv");
             let new = !log.exists();
-            let mut f = std::fs::OpenOptions::new().create(true).append(true).open(&log).map_err(|e| e.to_string())?;
-            if new {
-                writeln!(f, "id,issued,name,key").map_err(|e| e.to_string())?;
+            let line = format!("{},{},\"{}\",{}\n", lic.id, lic.issued, lic.name.replace('"', "'"), key);
+            let logged = std::fs::OpenOptions::new().create(true).append(true).open(&log).and_then(|mut f| {
+                if new {
+                    writeln!(f, "id,issued,name,key")?;
+                }
+                f.write_all(line.as_bytes())
+            });
+            match logged {
+                Ok(()) => println!("(logged in {})", log.display()),
+                Err(e) => {
+                    let spare = keys_dir().join(format!("issued-{}.csv", lic.id));
+                    let _ = std::fs::write(&spare, format!("id,issued,name,key\n{line}"));
+                    eprintln!("WARNING: could not write {} ({e}); is it open in Excel? This key was saved to {} instead. Copy it into issued.csv after closing Excel.", log.display(), spare.display());
+                }
             }
-            writeln!(f, "{},{},\"{}\",{}", lic.id, lic.issued, lic.name.replace('"', "'"), key).map_err(|e| e.to_string())?;
-            println!("{key}\n\nlicensed to: {}\nid: {}  issued: {}\n(logged in {})", lic.name, lic.id, lic.issued, log.display());
             Ok(())
         }
         Some("check") => {

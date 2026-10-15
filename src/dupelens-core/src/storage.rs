@@ -108,16 +108,70 @@ pub fn recycle_bin_supported(path: &Path) -> bool {
     location_kind(path) == Location::LocalFixed
 }
 
-/// Auto policy for concurrent file reads: 1 if any root is on a spinning disk, 2 if unknown, else 4.
-pub fn recommended_io_threads(roots: &[PathBuf]) -> usize {
-    let mut n = 4usize;
+/// Number of concurrent file readers for a mix of storage kinds. Measured on this project's test PC (bench/final/13-14):
+/// * network share: 16 readers read the start of small files 23x faster than one (15 -> 352 files/s); beyond 16 the gain is small;
+/// * hard disk: 4 readers add about a third on top of reading in physical order, and 1.4x-1.7x over one reader in walk order;
+/// * a local disk of unknown type keeps the conservative 2; SSD/NVMe 4.
+pub fn io_policy(has_hdd: bool, has_unknown_local: bool, has_network: bool) -> usize {
+    if has_hdd {
+        4
+    } else if has_unknown_local {
+        2
+    } else if has_network {
+        16
+    } else {
+        4
+    }
+}
+
+fn classify(roots: &[PathBuf]) -> (bool, bool, bool) {
+    let (mut hdd, mut unknown, mut network) = (false, false, false);
     for r in roots {
         let root = std::fs::canonicalize(r).unwrap_or_else(|_| r.clone());
+        if location_kind(&root) == Location::Network {
+            network = true;
+            continue;
+        }
         match is_rotational(&root) {
-            Some(true) => return 1,
+            Some(true) => hdd = true,
             Some(false) => {}
-            None => n = n.min(2),
+            None => unknown = true,
         }
     }
-    n
+    (hdd, unknown, network)
+}
+
+/// Auto policy for concurrent file reads (see [`io_policy`]).
+pub fn recommended_io_threads(roots: &[PathBuf]) -> usize {
+    let (hdd, unknown, network) = classify(roots);
+    io_policy(hdd, unknown, network)
+}
+
+/// Folders to list at the same time: network shares answer each listing slowly, so several at once keep the connection busy.
+/// Local disks list fast enough from one thread.
+pub fn recommended_walk_threads(roots: &[PathBuf]) -> usize {
+    if classify(roots).2 {
+        16
+    } else {
+        1
+    }
+}
+
+/// True when any chosen folder is on a local spinning disk: reading candidates in disk order then pays off.
+pub fn recommended_physical_order(roots: &[PathBuf]) -> bool {
+    classify(roots).0
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn reader_policy() {
+        assert_eq!(io_policy(false, false, false), 4, "SSD");
+        assert_eq!(io_policy(true, false, false), 4, "hard disk");
+        assert_eq!(io_policy(false, false, true), 16, "network share");
+        assert_eq!(io_policy(true, false, true), 4, "a hard disk in the mix keeps the gentler count");
+        assert_eq!(io_policy(false, true, true), 2, "an unknown local disk in the mix stays conservative");
+    }
 }

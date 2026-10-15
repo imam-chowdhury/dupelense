@@ -96,6 +96,53 @@ DupeLens is a single process (no child processes, no WebView). PictureEcho (pass
 already-running instance, idle, unknown state, one sample): 7 processes, 420 MiB private, 374 MiB working set, 0 % CPU
 (`bench\original-passive-observation.csv`). This is context, not a controlled comparison.
 
+## All file types on a big tree, hard disk and network share (v0.3.0, measured 2026-10-15)
+
+Machine: i7-12700K, 55.8 GiB RAM, Windows 11. Raw output: `bench\final\13-17*.txt`. These are single-machine measurements with
+one hard disk and one NAS; nothing here is a comparison with other products.
+
+**Data set** (generated, ground truth known): 122,027 files, 18.2 GB on a local hard disk (D:, reports a seek penalty): 100,000 small
+files (2-40 KB, mixed text/PDF/JPG/MP3/DOCX/ZIP/no extension), 6,000 medium (0.2-2.8 MB), 120 video-sized (20-60 MB), of which 15,907
+are copies of other files in other folders (half renamed). "All file types" mode, first scan on cold data:
+
+| | v0.2.1 policy (1 reader, walk order) | v0.3.0 policy (4 readers, physical order) |
+|---|---|---|
+| total first scan | 489 s | **92.5 s (5.3x faster)** |
+| partial-fingerprint phase | 442 s | 31 s |
+| exact groups found | 15,907 (= the 15,907 planted copies) | 15,907 (identical) |
+| peak memory / index size | 38 MiB / 52 MiB | 45 MiB / 54 MiB |
+| bytes read | 11.4 GB (includes byte-comparing all 15,907 pairs) | same |
+
+A cached rescan of the same tree takes 33-40 s, almost all of it listing the folders (26-28 s for 122k files on this disk).
+Cold means: the second tree was generated right before the scan, the same way the first one was; Windows' cache cannot be flushed
+without administrator rights, so this is the closest controlled comparison available here.
+
+**Why** (cold-read micro-benchmark `examples/coldio.rs`, reads the first 64 KB of small files with the OS cache bypassed, every
+condition on its own never-read slice, two rounds with reversed assignment so that disk position cannot favour one condition):
+
+| hard disk (D:) | files/s |
+|---|---|
+| walk order, 1 reader (v0.2.1) | 69 |
+| walk order, 16 readers | 120 |
+| physical order, 1 reader | 165 (2.4x) |
+| physical order, 4 readers (v0.3.0) | 225 (3.3x) |
+| physical order, 16 readers | 234 |
+
+| network share (NAS, 2,500 files) | files/s |
+|---|---|
+| 1 reader | 15 |
+| 2 readers (v0.2.1) | 39 |
+| 4 / 8 / 16 readers | 95 / 163 / 352 (16 readers = 23x one reader) |
+| 32 / 64 readers (another folder) | 216 / 230 (small extra gain, so 16 is used) |
+
+**Listing folders in parallel on the share** (`--walk N`, 15,249 files): 1 listing at a time 7.6 s; 4 at a time 3.2 s; 8 at a time
+1.2 s; 16-32 at a time 0.7-4 s (the NAS answers vary from run to run; every run found the same 15,249 files and 9 groups). On
+a big NAS the folder listing, not the hashing, is what dominates, so the app now lists 16 folders at once on network shares and
+reads with 16 readers; the reader count, the physical ordering and the parallel listing all follow automatically from the type of
+drive and can be overridden (Settings > Disk reading).
+
+What is not measured: cold SSD behaviour, other NAS models, USB disks, SMR drives, and speed relative to other duplicate finders.
+
 ## Reproduce
 
 `tools\run-final-benchmarks.ps1` (everything), or the individual scripts `bench-engine.ps1`, `bench-app.ps1`,

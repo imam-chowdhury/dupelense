@@ -75,7 +75,7 @@ impl Entitlement {
             Some(l) if l.name.is_empty() => format!("Licensed. Removal is unlimited. (Key issued {}, id {}.)", l.issued, l.id),
             Some(l) => format!("Licensed to {}. Removal is unlimited. (Key issued {}, id {}.)", l.name, l.issued, l.id),
             None => format!(
-                "Free version: up to {FREE_REMOVALS_PER_DAY} photos can be removed per day ({} left today). Scanning, comparing and restoring are never limited. Enter a key to remove without limits.",
+                "Free version: up to {FREE_REMOVALS_PER_DAY} files can be removed per day ({} left today). Scanning, comparing and restoring are never limited. Enter a key to remove without limits.",
                 self.remaining().unwrap_or(0)
             ),
         }
@@ -89,7 +89,7 @@ impl Entitlement {
                     format!("The free version has no removals left today ({FREE_REMOVALS_PER_DAY} per day; the allowance comes back tomorrow). Enter a licence key to remove without limits.")
                 } else {
                     format!(
-                        "You selected {n} photos but the free version can remove only {r} more today ({FREE_REMOVALS_PER_DAY} per day). Untick some photos, or enter a licence key to remove without limits."
+                        "You selected {n} files but the free version can remove only {r} more today ({FREE_REMOVALS_PER_DAY} per day). Untick some files, or enter a licence key to remove without limits."
                     )
                 }
             }

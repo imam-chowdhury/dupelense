@@ -1,5 +1,6 @@
 //! Headless engine benchmark.
-//! Usage: bench <dir> [--similar] [--io N] [--runs N] [--db <path>] [--phases]
+//! Usage: bench <dir> [--similar] [--all] [--min-kb N] [--no-physical] [--walk N] [--io N] [--runs N] [--db <path>] [--phases]
+//! --all scans every kind of file (pictures, videos, audio, documents, archives and all other types).
 //! Prints one tab-separated line per run: label, seconds, files, groups, bytes_read, hashed_fresh.
 //! With --phases, also prints how long each scan phase took.
 
@@ -15,6 +16,10 @@ fn main() {
     let dir = PathBuf::from(&a[1]);
     let similar = a.iter().any(|x| x == "--similar");
     let phases = a.iter().any(|x| x == "--phases");
+    let all = a.iter().any(|x| x == "--all");
+    let no_physical = a.iter().any(|x| x == "--no-physical");
+    let walk: Option<usize> = a.iter().position(|x| x == "--walk").and_then(|i| a.get(i + 1)).and_then(|v| v.parse().ok());
+    let min_kb: u64 = a.iter().position(|x| x == "--min-kb").and_then(|i| a.get(i + 1)).and_then(|v| v.parse().ok()).unwrap_or(0);
     let io = a.iter().position(|x| x == "--io").and_then(|i| a.get(i + 1)).and_then(|v| v.parse().ok());
     let runs: usize = a.iter().position(|x| x == "--runs").and_then(|i| a.get(i + 1)).and_then(|v| v.parse().ok()).unwrap_or(1);
     let db = a.iter().position(|x| x == "--db").and_then(|i| a.get(i + 1)).map(PathBuf::from).unwrap_or_else(|| std::env::temp_dir().join("dupelens-bench.db"));
@@ -29,6 +34,11 @@ fn main() {
         let cfg = ScanConfig {
             roots: vec![dir.clone()],
             excluded: vec![],
+            extensions: if all { dupelens_core::kinds::extensions_for(&[dupelens_core::kinds::Category::Picture, dupelens_core::kinds::Category::Video, dupelens_core::kinds::Category::Audio, dupelens_core::kinds::Category::Document, dupelens_core::kinds::Category::Archive]) } else { dupelens_core::default_extensions() },
+            any_type: all,
+            min_size: (min_kb * 1024).max(1),
+            physical_order: !no_physical && dupelens_core::storage::recommended_physical_order(&[dir.clone()]),
+            walk_threads: walk.unwrap_or_else(|| dupelens_core::storage::recommended_walk_threads(&[dir.clone()])),
             io_threads: io.unwrap_or(auto_io),
             similarity: similar.then(|| SimilarityConfig { threshold: 6, rotation_invariant: true }),
             ..Default::default()

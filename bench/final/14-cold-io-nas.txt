@@ -1,0 +1,32 @@
+2500 files from Z:\ in 10 slices of 250 (every condition reads its own, never-read slice; the drive cache cannot help)
+round 1 slice  0  walk order      1 reader(s):  16.26 s      15 files/s
+round 1 slice  1  walk order      2 reader(s):   6.34 s      39 files/s
+round 1 slice  2  walk order      4 reader(s):   2.64 s      95 files/s
+round 1 slice  3  walk order      8 reader(s):   1.53 s     163 files/s
+round 1 slice  4  walk order     16 reader(s):   0.71 s     352 files/s
+round 1 slice  5  physical order  1 reader(s):  13.01 s      19 files/s
+round 1 slice  6  physical order  2 reader(s):   7.31 s      34 files/s
+round 1 slice  7  physical order  4 reader(s):   2.08 s     120 files/s
+round 1 slice  8  physical order  8 reader(s):   1.13 s     222 files/s
+round 1 slice  9  physical order 16 reader(s):   0.70 s     355 files/s
+--- average files/second over 1 round(s) ---
+walk order      1 reader(s):     15 files/s
+walk order      2 reader(s):     39 files/s
+walk order      4 reader(s):     95 files/s
+walk order      8 reader(s):    163 files/s
+walk order     16 reader(s):    352 files/s
+physical order  1 reader(s):     19 files/s
+physical order  2 reader(s):     34 files/s
+physical order  4 reader(s):    120 files/s
+physical order  8 reader(s):    222 files/s
+physical order 16 reader(s):    355 files/s
+1200 files from Z:\2018 in 4 slices of 300 (every condition reads its own, never-read slice; the drive cache cannot help)
+round 1 slice  0  walk order      8 reader(s):   2.27 s     132 files/s
+round 1 slice  1  walk order     16 reader(s):   1.58 s     189 files/s
+round 1 slice  2  walk order     32 reader(s):   1.39 s     216 files/s
+round 1 slice  3  walk order     64 reader(s):   1.30 s     230 files/s
+--- average files/second over 1 round(s) ---
+walk order      8 reader(s):    132 files/s
+walk order     16 reader(s):    189 files/s
+walk order     32 reader(s):    216 files/s
+walk order     64 reader(s):    230 files/s

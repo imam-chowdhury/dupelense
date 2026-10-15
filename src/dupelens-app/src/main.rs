@@ -10,6 +10,8 @@ mod settings;
 slint::include_modules!();
 
 use dupelens_core::actions::{self, ActionKind, ActionPlan, ActionReport, ItemOutcome, PlanGroup};
+use dupelens_core::dupfolders::{self, FolderMatch, GroupedFile};
+use dupelens_core::walk::ProtectedFolders;
 use dupelens_core::scan::run_scan;
 use dupelens_core::select::{self, Rule};
 use dupelens_core::store::Store;
@@ -134,6 +136,11 @@ struct Ctx {
     folders_override: RefCell<Option<Vec<String>>>,
     folder_tree: RefCell<folders::FolderTree>,
     folder_rows: RefCell<Vec<folders::FlatRow>>,
+    last_protected: RefCell<Vec<String>>,
+    folder_matches: RefCell<Vec<FolderMatch>>,
+    folder_swapped: RefCell<HashSet<usize>>,
+    folder_dirty: Cell<bool>,
+    folder_busy: Cell<bool>,
     entitlement: RefCell<licensing::Entitlement>,
     trace: Option<Trace>,
     jitter: RefCell<Vec<f32>>,
@@ -152,6 +159,25 @@ struct Ctx {
 /// Local calendar day used for the free version's daily allowance.
 fn today() -> u32 {
     chrono::Local::now().date_naive().num_days_from_ce().max(0) as u32
+}
+
+/// Some Windows setups show a minimized-and-restored window half painted (see the Slint note in docs/decisions.md D-026): only
+/// the parts that changed are drawn again. Making the whole window change for a moment forces a complete repaint.
+fn force_full_repaint(weak: &Weak<AppWindow>) {
+    if let Some(ui) = weak.upgrade() {
+        if let Some(c) = ctx() {
+            if let Some(t) = &c.trace {
+                t.log("repaint_forced", String::new());
+            }
+        }
+        ui.set_repaint_token(true);
+        let w = weak.clone();
+        Timer::single_shot(Duration::from_millis(150), move || {
+            if let Some(ui) = w.upgrade() {
+                ui.set_repaint_token(false);
+            }
+        });
+    }
 }
 
 fn data_dir() -> PathBuf {
@@ -209,10 +235,21 @@ fn spawn_preview_worker(rx: Receiver<PreviewReq>, latest: Arc<[AtomicU64; 3]>, u
             if req.seq < latest[req.slot].load(Ordering::Relaxed) {
                 continue; // the user already asked for something else
             }
-            let details = if req.details { dupelens_core::photo::photo_details(&req.path).ok() } else { None };
-            let (image, error) = match dupelens_core::imaging::thumbnail_rgba(&req.path, req.max) {
-                Ok((w, h, d)) => (Some(pixel_buffer(w, h, &d)), None),
-                Err(e) => (None, Some(friendly_error(&e))),
+            let picture = dupelens_core::kinds::category_of(&req.path).has_preview();
+            let details = if !req.details {
+                None
+            } else if picture {
+                dupelens_core::photo::photo_details(&req.path).ok()
+            } else {
+                dupelens_core::photo::basic_details(&req.path).ok()
+            };
+            let (image, error) = if !picture || req.max == 0 {
+                (None, None)
+            } else {
+                match dupelens_core::imaging::thumbnail_rgba(&req.path, req.max) {
+                    Ok((w, h, d)) => (Some(pixel_buffer(w, h, &d)), None),
+                    Err(e) => (None, Some(friendly_error(&e))),
+                }
             };
             let res = PreviewRes { seq: req.seq, slot: req.slot, image, details, error };
             let _ = ui.upgrade_in_event_loop(move |_| {
@@ -227,7 +264,7 @@ fn spawn_preview_worker(rx: Receiver<PreviewReq>, latest: Arc<[AtomicU64; 3]>, u
 fn friendly_error(e: &dupelens_core::Error) -> String {
     let m = e.to_string();
     if m.contains("cut off") {
-        "The photo data is incomplete or empty; the file looks damaged.".into()
+        "The file data is incomplete or empty; it looks damaged.".into()
     } else if m.contains("cannot be decoded") {
         "This format cannot be previewed (the file is still compared byte by byte).".into()
     } else if m.contains("os error") || m.contains("I/O") {
@@ -248,7 +285,7 @@ fn similar_view(g: &SimilarGroup, stale: bool) -> GroupView {
 fn progress_texts(p: &Progress) -> (String, String, f32) {
     let phase = p.phase.label().to_string();
     let detail = match p.phase {
-        Phase::Enumerate => format!("{} found so far", fmt::plural(p.done, "picture", "pictures")),
+        Phase::Enumerate => format!("{} found so far", fmt::plural(p.done, "file", "files")),
         Phase::Finalize => String::new(),
         _ if p.bytes_total > 0 => format!("{} of {} · {} of {}", p.done, p.total, fmt::size(p.bytes_done), fmt::size(p.bytes_total)),
         _ => format!("{} of {}", p.done, p.total),
@@ -299,7 +336,14 @@ impl Ctx {
         ui.set_folders(strs(&s.folders));
         ui.set_excluded(strs(&s.excluded));
         self.refresh_folder_rows();
-        ui.set_extensions_text(s.extensions.join(" ").into());
+        ui.set_extensions_text(s.extra_types.join(" ").into());
+        ui.set_kind_pictures(s.kind_pictures);
+        ui.set_kind_videos(s.kind_videos);
+        ui.set_kind_audio(s.kind_audio);
+        ui.set_kind_documents(s.kind_documents);
+        ui.set_kind_archives(s.kind_archives);
+        ui.set_kind_other(s.kind_other);
+        ui.set_min_size_mode(s.min_size_mode);
         ui.set_similar_on(s.similar_on);
         ui.set_strictness(s.strictness as i32);
         ui.set_full_verify(s.full_verify);
@@ -307,6 +351,7 @@ impl Ctx {
         ui.set_verify_bytes(s.verify_bytes);
         ui.set_io_mode(s.io_mode);
         ui.set_rule_index(s.rule_index);
+        self.sync_protection(&s);
     }
 
     fn pull_settings_from_ui(&self) {
@@ -325,9 +370,14 @@ impl Ctx {
             .map(|e| e.trim().trim_start_matches('.').to_lowercase())
             .filter(|e| !e.is_empty())
             .collect();
-        if !ext.is_empty() {
-            s.extensions = ext;
-        }
+        s.extra_types = ext;
+        s.kind_pictures = ui.get_kind_pictures();
+        s.kind_videos = ui.get_kind_videos();
+        s.kind_audio = ui.get_kind_audio();
+        s.kind_documents = ui.get_kind_documents();
+        s.kind_archives = ui.get_kind_archives();
+        s.kind_other = ui.get_kind_other();
+        s.min_size_mode = ui.get_min_size_mode().clamp(0, 3);
         drop(s);
         self.save_settings();
     }
@@ -352,6 +402,7 @@ impl Ctx {
         self.similar_model.notify.reset();
         self.clear_current();
         self.refresh_summaries();
+        self.mark_folders_dirty();
     }
 
     fn refresh_summaries(&self) {
@@ -367,7 +418,7 @@ impl Ctx {
         let stale_e = sh.exact.groups.iter().any(|g| g.stale);
         let stale_s = sh.similar.groups.iter().any(|g| g.stale);
         drop(sh);
-        let note = "Showing results from your last session. Files may have changed; scan again to refresh.";
+        let note = "Results from your last session. You can still remove from here (every file is re-checked first), or scan again.";
         ui.set_exact_banner(if stale_e { note.into() } else { "".into() });
         ui.set_similar_banner(if stale_s { note.into() } else { "".into() });
         self.refresh_selection_ui();
@@ -375,7 +426,7 @@ impl Ctx {
 
     fn active_tab(&self) -> Option<bool> {
         match self.ui().get_page() {
-            1 => Some(false),
+            1 | 6 => Some(false),
             2 => Some(true),
             _ => None,
         }
@@ -411,9 +462,9 @@ impl Ctx {
         ui.set_has_selection(files > 0);
         ui.set_can_act(can_act);
         ui.set_selection_text(if files == 0 {
-            "Nothing marked yet. Use \"Mark extra copies\" or tick photos yourself.".into()
+            "Nothing marked yet. Use \"Mark extra copies\" or tick files yourself.".into()
         } else {
-            format!("{} marked ({}) in {} · one copy always stays", fmt::plural(files as u64, "photo", "photos"), fmt::size(bytes), fmt::plural(groups as u64, "group", "groups")).into()
+            format!("{} marked ({}) in {} · one copy always stays", fmt::plural(files as u64, "file", "files"), fmt::size(bytes), fmt::plural(groups as u64, "group", "groups")).into()
         });
     }
 
@@ -427,6 +478,9 @@ impl Ctx {
         self.clear_current();
         if page == 3 {
             self.refresh_history();
+        }
+        if page == 6 {
+            self.rebuild_folder_rows();
         }
         self.refresh_selection_ui();
     }
@@ -452,28 +506,34 @@ impl Ctx {
         self.timed("callback_row_toggled_ms", t0);
     }
 
-    /// Mark/unmark one photo. The last unmarked copy of a group can never be marked.
+    /// Mark/unmark one file. The last unmarked copy of a group can never be marked, and neither can a file in a protected folder.
     fn set_marked(&self, similar: bool, g: usize, f: usize, on: bool) {
+        // 0 = done, 1 = refused (last copy), 2 = refused (protected folder)
         let refused = {
             let mut sh = self.shared.borrow_mut();
             let Some(grp) = sh.tab(similar).groups.get(g) else { return };
             let Some(file) = grp.files.get(f) else { return };
             let id = file.file_id;
+            let protected = sh.protected.contains(&file.path);
             if on {
                 let others_kept = grp.files.iter().any(|x| x.file_id != id && !sh.selected.contains(&x.file_id));
-                if others_kept {
+                if protected {
+                    2
+                } else if others_kept {
                     sh.selected.insert(id);
-                    false
+                    0
                 } else {
-                    true
+                    1
                 }
             } else {
                 sh.selected.remove(&id);
-                false
+                0
             }
         };
-        if refused {
-            self.ui().set_status_text("Every group keeps at least one copy, so the last one cannot be marked.".into());
+        match refused {
+            1 => self.ui().set_status_text("Every group keeps at least one copy, so the last one cannot be marked.".into()),
+            2 => self.ui().set_status_text("This file is in a protected folder and is never removed.".into()),
+            _ => {}
         }
         self.after_selection_change(similar, g);
     }
@@ -485,7 +545,7 @@ impl Ctx {
             let Some(grp) = sh.tab(similar).groups.get(g).cloned() else { return };
             let Some(keeper) = grp.files.get(f) else { return };
             for x in &grp.files {
-                if x.physical == keeper.physical {
+                if x.physical == keeper.physical || sh.protected.contains(&x.path) {
                     sh.selected.remove(&x.file_id);
                 } else {
                     sh.selected.insert(x.file_id);
@@ -522,9 +582,10 @@ impl Ctx {
             let mut sh = self.shared.borrow_mut();
             let mut add: Vec<i64> = vec![];
             let mut clear: Vec<i64> = vec![];
+            let prot = sh.protected.clone();
             for g in &sh.tab(similar).groups {
                 clear.extend(g.files.iter().map(|f| f.file_id));
-                add.extend(select::select_for_group(&g.files, rule));
+                add.extend(select::select_for_group_protected(&g.files, rule, &|f| prot.contains(&f.path)));
             }
             for id in clear {
                 sh.selected.remove(&id);
@@ -568,6 +629,9 @@ impl Ctx {
             let Some((g, f)) = sh.tab(similar).file_at(row, col) else { return };
             let file = &sh.tab(similar).groups[g].files[f];
             let (id, path) = (file.file_id, file.path.clone());
+            if !dupelens_core::kinds::category_of(&path).has_preview() {
+                return; // videos, audio, documents... show a kind badge instead of a picture
+            }
             if sh.thumb(id).is_some() || sh.pending.contains(&id) || sh.failed.contains(&id) {
                 return;
             }
@@ -653,6 +717,7 @@ impl Ctx {
         ui.set_current_selected(false);
         ui.set_preview(Image::default());
         ui.set_preview_loading(false);
+        ui.set_preview_note("".into());
         ui.set_preview_title("".into());
         ui.set_details(rows(vec![]));
     }
@@ -692,12 +757,26 @@ impl Ctx {
         let group = {
             let sh = self.shared.borrow();
             let n = sh.tab(similar).groups.get(g).map(|x| x.files.len()).unwrap_or(0);
-            format!("{} {} · {} photos", if similar { "Similar group" } else { "Duplicate group" }, g + 1, n)
+            format!("{} {} · {} files", if similar { "Similar group" } else { "Duplicate group" }, g + 1, n)
         };
         let dims = match d.and_then(|d| d.width.zip(d.height)).or(file.width.zip(file.height)) {
             Some((w, h)) => format!("{w} × {h}"),
             None => dash(),
         };
+        let cat = dupelens_core::kinds::category_of(&file.path);
+        if !cat.has_preview() {
+            let ext = dupelens_core::kinds::ext_of(&file.path).to_uppercase();
+            return vec![
+                simple("File name", model::file_name(file), ""),
+                simple("Status", self.status_of(similar, g, f), ""),
+                simple("Type", if ext.is_empty() { cat.label().to_string() } else { format!("{} · {ext}", cat.label()) }, ""),
+                simple("File size", fmt::size(file.size), ""),
+                simple("File created", d.and_then(|d| d.created_ns).map(fmt::date).unwrap_or_else(dash), ""),
+                simple("File modified", fmt::date(file.mtime_ns), ""),
+                simple("Folder", model::folder(file), ""),
+                simple("Group", group, ""),
+            ];
+        }
         vec![
             simple("File name", model::file_name(file), ""),
             simple("Status", self.status_of(similar, g, f), ""),
@@ -741,11 +820,13 @@ impl Ctx {
         let ui = self.ui();
         ui.set_has_current(true);
         ui.set_current_selected(self.shared.borrow().selected.contains(&file.file_id));
+        let cat = dupelens_core::kinds::category_of(&file.path);
         ui.set_preview(self.shared.borrow().thumb(file.file_id).unwrap_or_default());
-        ui.set_preview_loading(true);
+        ui.set_preview_loading(cat.has_preview());
+        ui.set_preview_note(if cat.has_preview() { "".into() } else { format!("{} file · no picture preview.\nDouble-click it or press Open to view it.", cat.label()).into() });
         ui.set_preview_title(model::file_name(&file).into());
         ui.set_details(rows(self.details_rows(similar, g, f, &file, None)));
-        self.request_preview(0, file.path.clone(), 640, true);
+        self.request_preview(0, file.path.clone(), if cat.has_preview() { 640 } else { 0 }, true);
     }
 
     fn preview_ready(&self, res: PreviewRes) {
@@ -802,6 +883,9 @@ impl Ctx {
         if let (Some(w), Some(h)) = (file.width, file.height) {
             s.push_str(&format!(" · {w} × {h}"));
         }
+        if !dupelens_core::kinds::category_of(&file.path).has_preview() {
+            s.push_str("\nNo picture preview for this kind of file; use Open to view it.");
+        }
         s
     }
 
@@ -833,7 +917,7 @@ impl Ctx {
             (grp.files[cs.left].clone(), grp.files[cs.right].clone(), grp.files.len())
         };
         let ui = self.ui();
-        ui.set_compare_title(format!("Compare · {} {} · {} photos", if cs.similar { "similar group" } else { "duplicate group" }, cs.g + 1, n).into());
+        ui.set_compare_title(format!("Compare · {} {} · {} files", if cs.similar { "similar group" } else { "duplicate group" }, cs.g + 1, n).into());
         ui.set_cmp_left_title(model::file_name(&l).into());
         ui.set_cmp_right_title(model::file_name(&r).into());
         ui.set_cmp_left_info(Self::compare_info(&l).into());
@@ -842,8 +926,15 @@ impl Ctx {
         ui.set_cmp_left(self.shared.borrow().thumb(l.file_id).unwrap_or_default());
         ui.set_cmp_right(self.shared.borrow().thumb(r.file_id).unwrap_or_default());
         self.refresh_compare_marks(cs);
-        self.request_preview(1, l.path.clone(), 1400, false);
-        self.request_preview(2, r.path.clone(), 1400, false);
+        for (slot, file, set) in [(1usize, &l, true), (2usize, &r, false)] {
+            if dupelens_core::kinds::category_of(&file.path).has_preview() {
+                self.request_preview(slot, file.path.clone(), 1400, false);
+            } else if set {
+                ui.set_cmp_left(Image::default());
+            } else {
+                ui.set_cmp_right(Image::default());
+            }
+        }
     }
 
     fn refresh_compare_marks(&self, cs: CompareState) {
@@ -913,6 +1004,8 @@ impl Ctx {
                 enabled: r.enabled,
                 note: r.note.clone().into(),
                 subfolders: r.subfolders,
+                protected: r.protected,
+                protect_enabled: r.protect_enabled,
             })
             .collect();
         self.ui().set_folder_rows(ModelRc::new(VecModel::from(rows)));
@@ -1005,7 +1098,9 @@ impl Ctx {
         s.folders = folders;
         let roots: Vec<PathBuf> = s.folders.iter().map(PathBuf::from).collect();
         let auto_io = dupelens_core::storage::recommended_io_threads(&roots);
-        let cfg = s.to_config(auto_io);
+        let mut cfg = s.to_config(auto_io);
+        cfg.physical_order = dupelens_core::storage::recommended_physical_order(&roots);
+        cfg.walk_threads = dupelens_core::storage::recommended_walk_threads(&roots);
         if let Some(t) = &self.trace {
             t.log("scan_start", format!("roots={} io_threads={} similar={} full_verify={}", cfg.roots.len(), cfg.io_threads, cfg.similarity.is_some(), cfg.full_verify));
         }
@@ -1110,7 +1205,7 @@ impl Ctx {
         let st = &out.stats;
         let free: u64 = out.exact_groups.iter().map(|g| g.recoverable_bytes).sum();
         let what = if self.demo_scan.get() { "the demo pictures" } else { "your folders" };
-        let mut parts = vec![format!("Scanned {} ({}) in {:.1} s.", what, fmt::plural(st.files_seen, "picture", "pictures"), elapsed.as_secs_f64())];
+        let mut parts = vec![format!("Scanned {} ({}) in {:.1} s.", what, fmt::plural(st.files_seen, "file", "files"), elapsed.as_secs_f64())];
         parts.push(format!("{} found ({} can be freed).", fmt::plural(out.exact_groups.len() as u64, "exact group", "exact groups"), fmt::size(free)));
         if self.settings.borrow().similar_on {
             parts.push(format!("{} of similar pictures.", fmt::plural(out.similar_groups.len() as u64, "group", "groups")));
@@ -1330,6 +1425,223 @@ impl Ctx {
         });
     }
 
+    // ----- protected folders and duplicate folders -----
+    /// Apply the protected-folder list to the results: nothing in a protected folder stays marked, cards show it.
+    fn sync_protection(&self, s: &AppSettings) {
+        if *self.last_protected.borrow() == s.protected {
+            return;
+        }
+        *self.last_protected.borrow_mut() = s.protected.clone();
+        let paths: Vec<PathBuf> = s.protected.iter().map(PathBuf::from).collect();
+        let prot = ProtectedFolders::new(&paths);
+        {
+            let mut sh = self.shared.borrow_mut();
+            let ids: Vec<i64> = sh.exact.groups.iter().chain(sh.similar.groups.iter()).flat_map(|g| g.files.iter()).filter(|f| prot.contains(&f.path)).map(|f| f.file_id).collect();
+            for id in ids {
+                sh.selected.remove(&id);
+            }
+            sh.protected = prot;
+        }
+        self.exact_model.notify.reset();
+        self.similar_model.notify.reset();
+        self.refresh_selection_ui();
+        self.save_selection();
+        self.mark_folders_dirty();
+    }
+
+    fn folder_protect(&self, i: i32, on: bool) {
+        let Some(r) = self.folder_row(i) else { return };
+        if r.kind > 1 || !r.protect_enabled {
+            return;
+        }
+        self.settings.borrow_mut().set_protected(&r.path, on);
+        self.save_settings();
+        self.push_settings_to_ui();
+    }
+
+    fn mark_folders_dirty(&self) {
+        self.folder_dirty.set(true);
+        self.compute_folder_matches();
+    }
+
+    /// Look for folders that are complete copies of other folders (on a worker thread: it asks the index how many files each
+    /// folder holds).
+    fn compute_folder_matches(&self) {
+        if self.folder_busy.get() || !self.folder_dirty.get() {
+            return;
+        }
+        self.folder_dirty.set(false);
+        let files: Vec<GroupedFile> = {
+            let sh = self.shared.borrow();
+            sh.exact.groups.iter().enumerate().flat_map(|(gi, g)| g.files.iter().map(move |f| GroupedFile { id: f.file_id, path: f.path.clone(), size: f.size, group: gi })).collect()
+        };
+        if files.len() < 4 {
+            self.set_folder_matches(vec![]);
+            return;
+        }
+        let prot_paths: Vec<PathBuf> = self.settings.borrow().protected.iter().map(PathBuf::from).collect();
+        self.folder_busy.set(true);
+        self.ui().set_folder_matches_busy(true);
+        let db = self.db_path.clone();
+        let weak = self.ui.clone();
+        std::thread::spawn(move || {
+            let found = match Store::open(&db) {
+                Ok(store) => {
+                    let prot = ProtectedFolders::new(&prot_paths);
+                    // a failed count never claims a match
+                    dupfolders::find_duplicate_folders(&files, &|d: &Path| store.count_files_under(d).unwrap_or(u64::MAX), &prot)
+                }
+                Err(_) => vec![],
+            };
+            let _ = weak.upgrade_in_event_loop(move |_| {
+                if let Some(c) = ctx() {
+                    c.folder_busy.set(false);
+                    c.ui().set_folder_matches_busy(false);
+                    c.set_folder_matches(found);
+                    if c.folder_dirty.get() {
+                        c.compute_folder_matches();
+                    }
+                }
+            });
+        });
+    }
+
+    fn set_folder_matches(&self, found: Vec<FolderMatch>) {
+        *self.folder_matches.borrow_mut() = found;
+        self.folder_swapped.borrow_mut().clear();
+        let n = self.folder_matches.borrow().len();
+        self.ui().set_folder_count_text(if n == 0 { "".into() } else { n.to_string().into() });
+        self.rebuild_folder_rows();
+    }
+
+    /// The ids a row would mark: the copy's files, or (after "remove the other one instead") the original's.
+    fn folder_row_ids(&self, i: usize) -> Vec<i64> {
+        let m = self.folder_matches.borrow();
+        let Some(m) = m.get(i) else { return vec![] };
+        if self.folder_swapped.borrow().contains(&i) { m.original_ids.clone() } else { m.file_ids.clone() }
+    }
+
+    fn rebuild_folder_rows(&self) {
+        let ui = self.ui();
+        let matches = self.folder_matches.borrow();
+        let swapped = self.folder_swapped.borrow();
+        let sh = self.shared.borrow();
+        let (mut files, mut bytes) = (0usize, 0u64);
+        let rows: Vec<FolderMatchRow> = matches
+            .iter()
+            .enumerate()
+            .map(|(i, m)| {
+                let sw = swapped.contains(&i);
+                let (go, stay, ids) = if sw { (&m.original, &m.copy, &m.original_ids) } else { (&m.copy, &m.original, &m.file_ids) };
+                files += m.files;
+                bytes += m.bytes;
+                let marked = !ids.is_empty() && ids.iter().all(|id| sh.selected.contains(id));
+                let how = if m.identical {
+                    "is an exact copy of".to_string()
+                } else {
+                    format!("is part of (the other folder has {} more)", fmt::plural(m.extra_in_original, "file", "files"))
+                };
+                let mut summary = format!("{} · {}", fmt::plural(m.files as u64, "file", "files"), fmt::size(m.bytes));
+                if m.other_places > 0 {
+                    summary.push_str(&format!(" · the same files are also in {} more", fmt::plural(m.other_places as u64, "place", "places")));
+                }
+                FolderMatchRow {
+                    copy: fmt::display_path(go).into(),
+                    keep: fmt::display_path(stay).into(),
+                    how: how.into(),
+                    summary: summary.into(),
+                    identical: m.identical,
+                    marked,
+                    swapped: sw,
+                    can_swap: m.identical && !sh.protected.touches_dir(&m.original),
+                }
+            })
+            .collect();
+        let n = rows.len();
+        drop((matches, swapped, sh));
+        ui.set_folder_matches(ModelRc::new(VecModel::from(rows)));
+        ui.set_folder_matches_summary(
+            if n == 0 { "No duplicate folders".into() } else { format!("{} · {} · {} can be freed", fmt::plural(n as u64, "folder", "folders"), fmt::plural(files as u64, "file", "files"), fmt::size(bytes)).into() },
+        );
+    }
+
+    fn folder_set_marked(&self, ids: &[i64], on: bool) {
+        {
+            let mut sh = self.shared.borrow_mut();
+            for id in ids {
+                if on {
+                    sh.selected.insert(*id);
+                } else {
+                    sh.selected.remove(id);
+                }
+            }
+        }
+        self.exact_model.notify.reset();
+        self.refresh_selection_ui();
+        self.save_selection();
+        self.rebuild_folder_rows();
+    }
+
+    fn folder_match_toggle(&self, i: i32) {
+        let i = i as usize;
+        let ids = self.folder_row_ids(i);
+        if ids.is_empty() {
+            return;
+        }
+        let marked = {
+            let sh = self.shared.borrow();
+            ids.iter().all(|id| sh.selected.contains(id))
+        };
+        self.folder_set_marked(&ids, !marked);
+    }
+
+    fn folder_match_swap(&self, i: i32) {
+        let i = i as usize;
+        let was_marked = {
+            let ids = self.folder_row_ids(i);
+            let sh = self.shared.borrow();
+            !ids.is_empty() && ids.iter().all(|id| sh.selected.contains(id))
+        };
+        let old = self.folder_row_ids(i);
+        {
+            let mut sw = self.folder_swapped.borrow_mut();
+            if !sw.remove(&i) {
+                sw.insert(i);
+            }
+        }
+        if was_marked {
+            // the marks move from one folder to the other
+            let new = self.folder_row_ids(i);
+            let mut sh = self.shared.borrow_mut();
+            for id in &old {
+                sh.selected.remove(id);
+            }
+            sh.selected.extend(new);
+            drop(sh);
+            self.exact_model.notify.reset();
+            self.refresh_selection_ui();
+            self.save_selection();
+        }
+        self.rebuild_folder_rows();
+    }
+
+    fn folder_match_open(&self, i: i32) {
+        let i = i as usize;
+        let path = {
+            let m = self.folder_matches.borrow();
+            m.get(i).map(|m| if self.folder_swapped.borrow().contains(&i) { m.original.clone() } else { m.copy.clone() })
+        };
+        if let Some(p) = path {
+            shell_open(&p);
+        }
+    }
+
+    fn folder_mark_all(&self, on: bool) {
+        let n = self.folder_matches.borrow().len();
+        let ids: Vec<i64> = (0..n).flat_map(|i| self.folder_row_ids(i)).collect();
+        self.folder_set_marked(&ids, on);
+    }
+
     // ----- licence -----
     fn refresh_license_ui(&self) {
         self.entitlement.borrow_mut().roll(today());
@@ -1347,7 +1659,13 @@ impl Ctx {
     fn update_plan_block(&self) {
         let n = self.plan.borrow().as_ref().map(|p| p.items.len()).unwrap_or(0);
         let reason = if self.demo_scan.get() { String::new() } else { self.entitlement.borrow().block_reason(n) };
-        self.ui().set_plan_blocked(reason.into());
+        let trim = match self.entitlement.borrow().remaining() {
+            Some(r) if !reason.is_empty() && r > 0 => format!("Remove only the first {r} files"),
+            _ => String::new(),
+        };
+        let ui = self.ui();
+        ui.set_plan_trim_label(trim.into());
+        ui.set_plan_blocked(reason.into());
     }
 
     fn activate_key(&self) {
@@ -1382,6 +1700,60 @@ impl Ctx {
         self.timed("callback_review_ms", t0);
     }
 
+    /// Rows, summary and warning of the review dialog, from the current plan.
+    fn fill_plan_ui(&self, similar: bool) {
+        let ui = self.ui();
+        let plan_ref = self.plan.borrow();
+        let Some(plan) = plan_ref.as_ref() else { return };
+            let n = plan.items.len();
+            let shown: Vec<SimpleRow> = plan.items.iter().take(4000).map(|i| simple(fmt::display_path(&i.path), format!("{}{}", fmt::size(i.size), if i.exact { " · identical to a copy that stays" } else { " · similar, not identical" }), "")).collect();
+            let more = n.saturating_sub(4000);
+            let mut shown = shown;
+            if more > 0 {
+                shown.push(simple(format!("…and {more} more files"), "", ""));
+            }
+            ui.set_plan_rows(rows(shown));
+            // where Windows has no Recycle Bin (network shares, USB drives) people must know it up front
+            let mut roots: std::collections::HashMap<String, bool> = std::collections::HashMap::new();
+            let mut no_bin = 0usize;
+            for it in &plan.items {
+                let key = dupelens_core::storage::shell_path(&it.path).components().take(3).collect::<PathBuf>().to_string_lossy().to_lowercase();
+                let local = *roots.entry(key).or_insert_with(|| dupelens_core::storage::recycle_bin_supported(&it.path));
+                if !local {
+                    no_bin += 1;
+                }
+            }
+            let mut text = format!("{} ({}) will be removed. Every group keeps at least one copy.", fmt::plural(n as u64, "file", "files"), fmt::size(plan.total_bytes));
+            if no_bin > 0 {
+                text.push_str(&format!(
+                    " {} on a network or removable drive, where Windows has no Recycle Bin; with the recommended option they stay restorable from History.",
+                    if no_bin == n { "All of them are".to_string() } else { format!("{no_bin} of them are") }
+                ));
+            }
+            ui.set_plan_summary(text.into());
+            ui.set_plan_warning(if similar { "These pictures are similar, not identical. Look at the comparison first; removed pictures cannot be told apart by content.".into() } else { "".into() });
+    }
+
+    /// Free version: remove only as many files as are still allowed today.
+    fn trim_plan(&self) {
+        let Some(r) = self.entitlement.borrow().remaining() else { return };
+        if let Some(plan) = self.plan.borrow_mut().as_mut() {
+            plan.keep_first(r as usize);
+        }
+        if let Some(similar) = self.active_tab() {
+            self.fill_plan_ui(similar);
+        }
+        self.update_plan_block();
+    }
+
+    /// One click: mark the extra copies by the chosen rule and open the review.
+    fn clean_all(&self) {
+        self.apply_rule_inner();
+        if self.ui().get_has_selection() {
+            self.review();
+        }
+    }
+
     fn review_inner(&self) {
         let Some(similar) = self.active_tab() else { return };
         let ui = self.ui();
@@ -1399,7 +1771,7 @@ impl Ctx {
                     files: &g.files,
                 })
                 .collect();
-            actions::build_plan(&groups, &sh.selected, ActionKind::Hold)
+            actions::build_plan_protected(&groups, &sh.selected, ActionKind::Hold, &|p| sh.protected.contains(p))
         };
         match result {
             Err(e) => {
@@ -1409,34 +1781,8 @@ impl Ctx {
                 *self.plan.borrow_mut() = None;
             }
             Ok(plan) => {
-                let n = plan.items.len();
-                let shown: Vec<SimpleRow> = plan.items.iter().take(4000).map(|i| simple(fmt::display_path(&i.path), format!("{}{}", fmt::size(i.size), if i.exact { " · identical to a copy that stays" } else { " · similar, not identical" }), "")).collect();
-                let more = n.saturating_sub(4000);
-                let mut shown = shown;
-                if more > 0 {
-                    shown.push(simple(format!("…and {more} more files"), "", ""));
-                }
-                ui.set_plan_rows(rows(shown));
-                // where Windows has no Recycle Bin (network shares, USB drives) people must know it up front
-                let mut roots: std::collections::HashMap<String, bool> = std::collections::HashMap::new();
-                let mut no_bin = 0usize;
-                for it in &plan.items {
-                    let key = dupelens_core::storage::shell_path(&it.path).components().take(3).collect::<PathBuf>().to_string_lossy().to_lowercase();
-                    let local = *roots.entry(key).or_insert_with(|| dupelens_core::storage::recycle_bin_supported(&it.path));
-                    if !local {
-                        no_bin += 1;
-                    }
-                }
-                let mut text = format!("{} ({}) will be removed. Every group keeps at least one copy.", fmt::plural(n as u64, "photo", "photos"), fmt::size(plan.total_bytes));
-                if no_bin > 0 {
-                    text.push_str(&format!(
-                        " {} on a network or removable drive, where Windows has no Recycle Bin; with the recommended option they stay restorable from History.",
-                        if no_bin == n { "All of them are".to_string() } else { format!("{no_bin} of them are") }
-                    ));
-                }
-                ui.set_plan_summary(text.into());
-                ui.set_plan_warning(if similar { "These pictures are similar, not identical. Look at the comparison first; removed pictures cannot be told apart by content.".into() } else { "".into() });
                 *self.plan.borrow_mut() = Some(plan);
+                self.fill_plan_ui(similar);
             }
         }
         ui.set_action_index(0);
@@ -1540,19 +1886,20 @@ impl Ctx {
         self.similar_model.notify.reset();
         self.refresh_summaries();
         self.save_selection();
-        let mut summary = format!("{} of {} photos removed.", report.succeeded, plan.items.len());
+        self.mark_folders_dirty();
+        let mut summary = format!("{} of {} files removed.", report.succeeded, plan.items.len());
         let held = report.held + report.held_no_recycle_bin;
         if held > 0 {
             summary.push_str(&format!(
                 " {} moved to a \"DupeLens Removed Files\" folder on the same drive; restore them any time from History.",
-                fmt::plural(held as u64, "photo was", "photos were")
+                fmt::plural(held as u64, "file was", "files were")
             ));
         }
         if report.held_no_recycle_bin > 0 {
             summary.push_str(&format!(" ({} of them are on a drive without a Windows Recycle Bin.)", report.held_no_recycle_bin));
         }
         if report.recycled > 0 {
-            summary.push_str(&format!(" {} in the Windows Recycle Bin.", fmt::plural(report.recycled as u64, "photo is", "photos are")));
+            summary.push_str(&format!(" {} in the Windows Recycle Bin.", fmt::plural(report.recycled as u64, "file is", "files are")));
         }
         if matches!(plan.kind, ActionKind::DeletePermanently) && report.succeeded > 0 {
             summary.push_str(" They were deleted permanently.");
@@ -1615,7 +1962,7 @@ impl Ctx {
                     .batch
                     .and_then(|b| self.store.held_summary(b).ok())
                     .filter(|(n, _)| *n > 0)
-                    .map(|(n, bytes)| format!("{} ({}) can still be restored", fmt::plural(n, "photo", "photos"), fmt::size(bytes)))
+                    .map(|(n, bytes)| format!("{} ({}) can still be restored", fmt::plural(n, "file", "files"), fmt::size(bytes)))
                     .unwrap_or_default();
                 HistoryRow {
                     title: format!("{} · {}", fmt::unix_secs_date(h.ts), h.action).into(),
@@ -1641,7 +1988,7 @@ impl Ctx {
 
     fn run_batch(&self, batch: i64, purge: bool) {
         let ui = self.ui();
-        ui.set_status_text(if purge { "Deleting held photos…".into() } else { "Restoring photos…".into() });
+        ui.set_status_text(if purge { "Deleting held files…".into() } else { "Restoring files…".into() });
         let weak = self.ui.clone();
         let db = self.db_path.clone();
         std::thread::spawn(move || {
@@ -1651,7 +1998,7 @@ impl Ctx {
                     match res {
                         Ok(r) => {
                             let verb = if purge { "deleted permanently" } else { "restored to where they were" };
-                            let mut s = format!("{} {}.", fmt::plural(r.done as u64, "photo", "photos"), verb);
+                            let mut s = format!("{} {}.", fmt::plural(r.done as u64, "file", "files"), verb);
                             if !r.failed.is_empty() {
                                 s.push_str(&format!(" {} could not be handled.", r.failed.len()));
                             }
@@ -1691,6 +2038,25 @@ fn main() {
     ui.set_exact_model(ModelRc::from(em));
     ui.set_similar_model(ModelRc::from(sm));
     ui.set_app_version(env!("CARGO_PKG_VERSION").into());
+    {
+        use slint::winit_030::{winit, EventResult, WinitWindowAccessor};
+        let weak = ui.as_weak();
+        let was_minimized = Rc::new(Cell::new(false));
+        ui.window().on_winit_window_event(move |_, ev| {
+            match ev {
+                winit::event::WindowEvent::Occluded(false) | winit::event::WindowEvent::Focused(true) => force_full_repaint(&weak),
+                winit::event::WindowEvent::Resized(size) => {
+                    if size.width == 0 || size.height == 0 {
+                        was_minimized.set(true);
+                    } else if was_minimized.replace(false) {
+                        force_full_repaint(&weak);
+                    }
+                }
+                _ => {}
+            }
+            EventResult::Propagate
+        });
+    }
     ui.set_rules(strs(&Rule::ALL.iter().map(|r| r.label().to_string()).collect::<Vec<_>>()));
     ui.set_data_folder_text(format!("Everything DupeLens remembers (settings, the file index and history) is stored in {}.", dir.display()).into());
 
@@ -1724,6 +2090,11 @@ fn main() {
         folders_override: RefCell::new(None),
         folder_tree: RefCell::new(folders::FolderTree::default()),
         folder_rows: RefCell::new(vec![]),
+        last_protected: RefCell::new(vec![]),
+        folder_matches: RefCell::new(vec![]),
+        folder_swapped: RefCell::new(HashSet::new()),
+        folder_dirty: Cell::new(false),
+        folder_busy: Cell::new(false),
         entitlement: RefCell::new(licensing::Entitlement::new(stored_key, stored_quota, today())),
         trace: Trace::from_env(t0),
         jitter: RefCell::new(vec![]),
@@ -1742,7 +2113,7 @@ fn main() {
     wire(&ui, &c);
     c.push_settings_to_ui();
     c.refresh_history();
-    ui.set_status_text(format!("Index: {} pictures remembered", c.store.file_count().unwrap_or(0)).into());
+    ui.set_status_text(format!("Index: {} files remembered", c.store.file_count().unwrap_or(0)).into());
     if let Some(ts) = c.store.get_setting("last_scan").ok().flatten().and_then(|s| s.parse::<i64>().ok()) {
         ui.set_last_scan_text(format!("Last scan {}", fmt::unix_secs_date(ts)).into());
     }
@@ -1917,7 +2288,7 @@ fn wire(ui: &AppWindow, c: &Rc<Ctx>) {
         ui.on_add_folder(move || {
             let weak = c.ui.clone();
             std::thread::spawn(move || {
-                if let Some(p) = rfd::FileDialog::new().set_title("Choose a folder with pictures").pick_folder() {
+                if let Some(p) = rfd::FileDialog::new().set_title("Choose a folder to scan").pick_folder() {
                     let _ = weak.upgrade_in_event_loop(move |_| {
                         if let Some(c) = ctx() {
                             c.add_folder_path(p.to_string_lossy().to_string());
@@ -2136,7 +2507,7 @@ fn wire(ui: &AppWindow, c: &Rc<Ctx>) {
             let c2 = c.clone();
             c.ask(
                 "Delete for good?",
-                format!("{} ({}) will be deleted permanently and can no longer be restored. The copies that were kept are not touched.", fmt::plural(n, "held photo", "held photos"), fmt::size(bytes)),
+                format!("{} ({}) will be deleted permanently and can no longer be restored. The copies that were kept are not touched.", fmt::plural(n, "held file", "held files"), fmt::size(bytes)),
                 "Delete for good",
                 Box::new(move || c2.run_batch(b, true)),
             );
@@ -2216,6 +2587,38 @@ fn wire(ui: &AppWindow, c: &Rc<Ctx>) {
         ui.on_open_data_folder(move || shell_open(&c.data_dir));
     }
     c.refresh_license_ui();
+    {
+        let c = c.clone();
+        ui.on_folder_protect(move |i, v| c.folder_protect(i, v));
+    }
+    {
+        let c = c.clone();
+        ui.on_folder_match_toggle(move |i| c.folder_match_toggle(i));
+    }
+    {
+        let c = c.clone();
+        ui.on_folder_match_swap(move |i| c.folder_match_swap(i));
+    }
+    {
+        let c = c.clone();
+        ui.on_folder_match_open(move |i| c.folder_match_open(i));
+    }
+    {
+        let c = c.clone();
+        ui.on_folder_mark_all(move || c.folder_mark_all(true));
+    }
+    {
+        let c = c.clone();
+        ui.on_folder_unmark_all(move || c.folder_mark_all(false));
+    }
+    {
+        let c = c.clone();
+        ui.on_clean_all(move || c.clean_all());
+    }
+    {
+        let c = c.clone();
+        ui.on_trim_plan(move || c.trim_plan());
+    }
     ui.on_open_license(|| {
         if let Some(dir) = std::env::current_exe().ok().and_then(|e| e.parent().map(|p| p.to_path_buf())) {
             shell_open(&dir.join("LICENSE.txt"));

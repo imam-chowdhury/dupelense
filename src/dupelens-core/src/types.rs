@@ -84,8 +84,17 @@ pub struct ScanConfig {
     #[serde(default)]
     pub shallow_roots: Vec<PathBuf>,
     pub excluded: Vec<PathBuf>,
-    /// Lower-case extensions without the dot.
+    /// Lower-case extensions without the dot that are always scanned.
     pub extensions: Vec<String>,
+    /// Also scan files with any other extension (program and system files stay protected, see `kinds`).
+    #[serde(default)]
+    pub any_type: bool,
+    /// Read candidate files in the order they lie on the disk (hard disks only; costs one extra IOCTL per file).
+    #[serde(default)]
+    pub physical_order: bool,
+    /// Folders listed at the same time (1 = one after the other). Network shares are much faster with several.
+    #[serde(default = "one")]
+    pub walk_threads: usize,
     pub follow_links: bool,
     pub min_size: u64,
     pub io_threads: usize,
@@ -95,6 +104,10 @@ pub struct ScanConfig {
     /// Ignore every cached hash and re-read all candidate files.
     pub full_verify: bool,
     pub similarity: Option<SimilarityConfig>,
+}
+
+fn one() -> usize {
+    1
 }
 
 pub fn default_extensions() -> Vec<String> {
@@ -118,6 +131,9 @@ impl Default for ScanConfig {
             shallow_roots: vec![],
             excluded: default_excluded(),
             extensions: default_extensions(),
+            any_type: false,
+            physical_order: false,
+            walk_threads: 1,
             follow_links: false,
             min_size: 1,
             io_threads: 4,

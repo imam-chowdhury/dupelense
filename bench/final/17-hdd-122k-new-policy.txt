@@ -1,0 +1,19 @@
+﻿# dir=D:\dupelens-bench\allfiles2 similar=false io_threads=4 (auto would be 4) rotational=Some(true)
+first_scan	run=1	92.517s	files=122027	exact_groups=15907	similar_groups=0	bytes_read=11373450169	hashed_fresh=112477	unreadable=0
+  phase Enumerate	12.519s
+  phase Reconcile	0.641s
+  phase Identify	42.930s
+  phase PartialHash	30.978s
+  phase FullHash	2.658s
+  phase Verify	2.790s
+  phase Finalize	0.000s
+cached_rescan	run=1	32.533s	files=122027	exact_groups=15907	similar_groups=0	bytes_read=4681905116	hashed_fresh=0	unreadable=0
+  phase Enumerate	26.492s
+  phase Reconcile	0.100s
+  phase Identify	2.337s
+  phase PartialHash	0.078s
+  phase FullHash	0.649s
+  phase Verify	2.757s
+  phase Finalize	0.000s
+peak working set MiB: 45
+index size MiB: 54.4
