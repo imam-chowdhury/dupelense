@@ -1,7 +1,10 @@
 //! DupeLens scan engine: exact + similar image duplicate detection, independent of any UI.
 
 pub mod actions;
+pub mod audio;
 pub mod error;
+pub mod doctext;
+pub mod docsim;
 pub mod dupfolders;
 pub mod hashing;
 pub mod holding;

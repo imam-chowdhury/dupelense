@@ -15,7 +15,7 @@ use std::path::{Path, PathBuf};
 
 /// v1: initial. v2: composite indexes replace idx_files_seen (SQLite picked the unselective single-column
 /// index and scanned the whole table per lookup; measured 5.5 s of the 10k-file partial-hash phase).
-pub const SCHEMA_VERSION: i64 = 5;
+pub const SCHEMA_VERSION: i64 = 7;
 
 #[derive(Clone, Debug)]
 pub struct FileRow {
@@ -212,7 +212,44 @@ impl Store {
                  PRAGMA user_version=5;",
             )?;
         }
+        if v < 6 {
+            // v6: document text fingerprints (state 0 = not read yet, 1 = fingerprint stored, 2 = too little text,
+            // 3 = kind not supported, 4 = could not be read)
+            conn.execute_batch(
+                "ALTER TABLE files ADD COLUMN doc_state INTEGER NOT NULL DEFAULT 0;
+                 ALTER TABLE files ADD COLUMN doc_words INTEGER;
+                 ALTER TABLE files ADD COLUMN doc_sig BLOB;
+                 ALTER TABLE files ADD COLUMN doc_hash BLOB;
+                 PRAGMA user_version=6;",
+            )?;
+        }
+        if v < 7 {
+            // v7: audio fingerprints (state 0 = not read yet, 1 = fingerprint stored, 2 = too short, 3 = format not supported,
+            // 4 = could not be read)
+            conn.execute_batch(
+                "ALTER TABLE files ADD COLUMN aud_state INTEGER NOT NULL DEFAULT 0;
+                 ALTER TABLE files ADD COLUMN aud_dur INTEGER;
+                 ALTER TABLE files ADD COLUMN aud_fp BLOB;
+                 PRAGMA user_version=7;",
+            )?;
+        }
         let st = Store { conn };
+        let have_aud: Option<String> = st.conn.query_row("SELECT value FROM meta WHERE key='aud_analysis_version'", [], |r| r.get(0)).optional()?;
+        if have_aud.as_deref() != Some(crate::audio::ANALYSIS_VERSION) {
+            st.conn.execute("UPDATE files SET aud_state=0,aud_dur=NULL,aud_fp=NULL", [])?;
+            st.conn.execute(
+                "INSERT INTO meta(key,value) VALUES('aud_analysis_version',?1) ON CONFLICT(key) DO UPDATE SET value=excluded.value",
+                params![crate::audio::ANALYSIS_VERSION],
+            )?;
+        }
+        let have_doc: Option<String> = st.conn.query_row("SELECT value FROM meta WHERE key='doc_analysis_version'", [], |r| r.get(0)).optional()?;
+        if have_doc.as_deref() != Some(crate::docsim::ANALYSIS_VERSION) {
+            st.conn.execute("UPDATE files SET doc_state=0,doc_words=NULL,doc_sig=NULL,doc_hash=NULL", [])?;
+            st.conn.execute(
+                "INSERT INTO meta(key,value) VALUES('doc_analysis_version',?1) ON CONFLICT(key) DO UPDATE SET value=excluded.value",
+                params![crate::docsim::ANALYSIS_VERSION],
+            )?;
+        }
         // Perceptual signatures are only comparable within one version of the analysis pipeline.
         let have: Option<String> = st.conn.query_row("SELECT value FROM meta WHERE key='analysis_version'", [], |r| r.get(0)).optional()?;
         if have.as_deref() != Some(crate::imaging::ANALYSIS_VERSION) {
@@ -272,7 +309,7 @@ impl Store {
                 self.conn
                     .prepare_cached(
                         "UPDATE files SET path=?1,size=?2,mtime_ns=?3,seen_gen=?4,file_key=NULL,nlink=NULL,quick_hash=NULL,quick_is_full=0,
-                         full_hash=NULL,hash_gen=NULL,width=NULL,height=NULL,dhash=NULL,ahash=NULL,sig=NULL,decode_error=NULL,kind=?6,lcn=0 WHERE id=?5",
+                         full_hash=NULL,hash_gen=NULL,width=NULL,height=NULL,dhash=NULL,ahash=NULL,sig=NULL,decode_error=NULL,kind=?6,lcn=0,doc_state=0,doc_words=NULL,doc_sig=NULL,doc_hash=NULL,aud_state=0,aud_dur=NULL,aud_fp=NULL WHERE id=?5",
                     )?
                     .execute(params![path, f.size as i64, f.mtime_ns, gen, id, f.kind as i64])?;
                 Ok(Change::Changed)
@@ -344,7 +381,7 @@ impl Store {
     pub fn clear_hashes(&self, gen: i64) -> Result<()> {
         self.conn.execute(
             "UPDATE files SET quick_hash=NULL,quick_is_full=0,full_hash=NULL,hash_gen=NULL,file_key=NULL,nlink=NULL,
-             width=NULL,height=NULL,dhash=NULL,ahash=NULL,sig=NULL,decode_error=NULL WHERE seen_gen=?1",
+             width=NULL,height=NULL,dhash=NULL,ahash=NULL,sig=NULL,decode_error=NULL,doc_state=0,doc_words=NULL,doc_sig=NULL,doc_hash=NULL,aud_state=0,aud_dur=NULL,aud_fp=NULL WHERE seen_gen=?1",
             params![gen],
         )?;
         Ok(())
@@ -548,6 +585,110 @@ impl Store {
     pub fn files_with_lcn(&self) -> Result<u64> {
         let n: i64 = self.conn.query_row("SELECT COUNT(*) FROM files WHERE lcn>0", [], |r| r.get(0))?;
         Ok(n as u64)
+    }
+
+    /// Documents (kind 4) of this scan whose text has not been read yet.
+    pub fn rows_needing_doc(&self, gen: i64, after: i64, limit: usize) -> Result<Vec<FileRow>> {
+        self.rows(
+            &format!("SELECT {SELECT_ROW} FROM files WHERE seen_gen=?1 AND id>?2 AND kind=4 AND doc_state=0 ORDER BY id LIMIT ?3"),
+            params![gen, after, limit as i64],
+        )
+    }
+
+    pub fn doc_workload(&self, gen: i64) -> Result<(u64, u64)> {
+        let (n, b): (i64, Option<i64>) = self.conn.query_row(
+            "SELECT COUNT(*), SUM(size) FROM files WHERE seen_gen=?1 AND kind=4 AND doc_state=0",
+            params![gen],
+            |r| Ok((r.get(0)?, r.get(1)?)),
+        )?;
+        Ok((n as u64, b.unwrap_or(0) as u64))
+    }
+
+    /// Record the outcome for a document: 1 = fingerprint (given), 2 = too little text, 3 = kind not supported, 4 = unreadable.
+    pub fn set_doc(&self, id: i64, state: i64, print: Option<&crate::docsim::DocPrint>) -> Result<()> {
+        match print {
+            Some(p) => {
+                let sig: Vec<u8> = p.sig.iter().flat_map(|v| v.to_le_bytes()).collect();
+                self.conn.execute(
+                    "UPDATE files SET doc_state=?2,doc_words=?3,doc_sig=?4,doc_hash=?5 WHERE id=?1",
+                    params![id, state, p.words as i64, sig, &p.text_hash[..]],
+                )?;
+            }
+            None => {
+                self.conn.execute("UPDATE files SET doc_state=?2,doc_words=NULL,doc_sig=NULL,doc_hash=NULL WHERE id=?1", params![id, state])?;
+            }
+        }
+        Ok(())
+    }
+
+    /// Fingerprints of this scan's documents, one per distinct content (copies that are byte-identical are on the exact page).
+    pub fn doc_inputs(&self, gen: i64) -> Result<Vec<(i64, crate::docsim::DocPrint)>> {
+        let mut st = self.conn.prepare(
+            "SELECT id, doc_words, doc_sig, doc_hash FROM files WHERE seen_gen=?1 AND doc_state=1 AND
+             (full_hash IS NULL OR id IN (SELECT MIN(id) FROM files WHERE seen_gen=?1 AND full_hash IS NOT NULL GROUP BY full_hash))",
+        )?;
+        let v = st
+            .query_map(params![gen], |r| {
+                let sig: Vec<u8> = r.get(2)?;
+                let hash: Vec<u8> = r.get(3)?;
+                Ok((r.get::<_, i64>(0)?, r.get::<_, i64>(1)? as u32, sig, hash))
+            })?
+            .filter_map(|x| x.ok())
+            .filter_map(|(id, words, sig, hash)| {
+                let sig: Vec<u32> = sig.chunks_exact(4).map(|c| u32::from_le_bytes([c[0], c[1], c[2], c[3]])).collect();
+                let text_hash: [u8; 16] = hash.try_into().ok()?;
+                (sig.len() == crate::docsim::SIG_LEN).then_some((id, crate::docsim::DocPrint { words, sig, text_hash }))
+            })
+            .collect();
+        Ok(v)
+    }
+
+    /// Audio files (kind 3) of this scan whose sound has not been fingerprinted yet.
+    pub fn rows_needing_audio(&self, gen: i64, after: i64, limit: usize) -> Result<Vec<FileRow>> {
+        self.rows(
+            &format!("SELECT {SELECT_ROW} FROM files WHERE seen_gen=?1 AND id>?2 AND kind=3 AND aud_state=0 ORDER BY id LIMIT ?3"),
+            params![gen, after, limit as i64],
+        )
+    }
+
+    pub fn audio_workload(&self, gen: i64) -> Result<(u64, u64)> {
+        let (n, b): (i64, Option<i64>) = self.conn.query_row(
+            "SELECT COUNT(*), SUM(size) FROM files WHERE seen_gen=?1 AND kind=3 AND aud_state=0",
+            params![gen],
+            |r| Ok((r.get(0)?, r.get(1)?)),
+        )?;
+        Ok((n as u64, b.unwrap_or(0) as u64))
+    }
+
+    /// Record the outcome for a track: 1 = fingerprint (given), 2 = too short, 3 = format not supported, 4 = unreadable.
+    pub fn set_audio(&self, id: i64, state: i64, print: Option<&crate::audio::AudioPrint>) -> Result<()> {
+        match print {
+            Some(p) => {
+                let fp: Vec<u8> = p.fp.iter().flat_map(|v| v.to_le_bytes()).collect();
+                self.conn.execute("UPDATE files SET aud_state=?2,aud_dur=?3,aud_fp=?4 WHERE id=?1", params![id, state, p.duration_ms as i64, fp])?;
+            }
+            None => {
+                self.conn.execute("UPDATE files SET aud_state=?2,aud_dur=NULL,aud_fp=NULL WHERE id=?1", params![id, state])?;
+            }
+        }
+        Ok(())
+    }
+
+    /// Fingerprints of this scan's tracks, one per distinct content (byte-identical copies are on the exact page).
+    pub fn audio_inputs(&self, gen: i64) -> Result<Vec<(i64, crate::audio::AudioPrint)>> {
+        let mut st = self.conn.prepare(
+            "SELECT id, aud_dur, aud_fp FROM files WHERE seen_gen=?1 AND aud_state=1 AND
+             (full_hash IS NULL OR id IN (SELECT MIN(id) FROM files WHERE seen_gen=?1 AND full_hash IS NOT NULL GROUP BY full_hash))",
+        )?;
+        let v = st
+            .query_map(params![gen], |r| Ok((r.get::<_, i64>(0)?, r.get::<_, i64>(1)? as u32, r.get::<_, Vec<u8>>(2)?)))?
+            .filter_map(|x| x.ok())
+            .map(|(id, dur, fp)| {
+                let fp: Vec<u32> = fp.chunks_exact(4).map(|c| u32::from_le_bytes([c[0], c[1], c[2], c[3]])).collect();
+                (id, crate::audio::AudioPrint { duration_ms: dur, fp })
+            })
+            .collect();
+        Ok(v)
     }
 
     /// How many files the last scan stored below `dir` (any depth).

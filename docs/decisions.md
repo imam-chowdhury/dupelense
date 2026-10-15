@@ -151,3 +151,34 @@ D-027 (2026-10-15) Protected folders and duplicate folders (v0.4.0, from the roa
   - Tests: 8 unit tests of the algorithm (identical, contained, nested, unique file inside, different names, three copies, protection, tiny
     input), 4 end-to-end tests (real scan, protection, plan refusal, protection typed as a network path), 1 tree test; real-app runs
     bench/final/19 and 20 (protect, scan, folder page, mark, review, remove, swap, restart).
+D-028 (2026-10-15) Documents with the same text (v0.5.0), step C of docs/roadmap-media.md. No decoder decision was needed.
+  - Text: `doctext.rs`. docx/pptx/xlsx/odf/epub are zip + XML read with the `zip` crate (tags dropped so words split into runs stay whole,
+    paragraph ends become spaces, deleted text and field codes skipped, zip parts capped), RTF and plain text (UTF-8/16, Windows-1252)
+    are read directly, PDFs by `pdf-extract` (MIT). Third-party PDF parsing can hang or crash on damaged files and the release profile aborts
+    on panic, so PDFs are read by a helper process: the program started with `--extract-text <file>`, no window, 30 s limit, 4 MiB output
+    cap. Measured: about 50 ms per PDF including starting the process; a damaged PDF fails in about 50 ms with exit code 2.
+  - Matching: `docsim.rs`. Words (letters/digits of any script, case folded) -> overlapping three-word groups -> 128-number MinHash signature
+    (512 bytes per document in the index, schema v6, recomputed when the fingerprint version changes or the file changes) -> candidate pairs from
+    32 bands of 4 numbers -> a pair joins a group when the estimated share of common word groups is at least the chosen percentage (90 / 75 /
+    55); identical word sequences are caught first by a hash. Documents under 30 words are never matched. The group shows its weakest
+    link. Representatives of byte-identical copies only (as with pictures).
+  - UI: groups appear on the same page as similar pictures, renamed "Similar files"; for documents the details panel and the compare view
+    show the start of the text.
+  - Measured (bench/final/22): 2,002 documents (1,000 Word, 900 text, 102 real PDFs) in 1.7 s (documents phase 1.5 s), cached rescan
+    0.2 s; 503 groups = 500 planted families + 3 PDF families, none of the 400 unrelated notes grouped.
+  - Known weakness: non-Latin PDFs (see limitations); not done: OCR, old binary Office formats, layout/visual comparison.
+
+D-029 (2026-10-15) The same song in different files (v0.6.0), step D of docs/roadmap-media.md.
+  - Decoder: Symphonia 0.6.1 (MPL-2.0, pure Rust: MP3, AAC/M4A, FLAC, Vorbis, WAV, AIFF). No Media Foundation or FFmpeg is needed for audio;
+    nothing extra is installed. Not decodable: WMA, APE, Opus (counted in the scan summary, never matched). A decoder panic is caught
+    (`catch_unwind`; the release profile no longer sets `panic = "abort"`, which 0.5.0 still did) and reported as a damaged file; one track is given 60 s of decoding at most.
+  - Fingerprint: `audio.rs`. Up to the first 90 s of each track are decoded, mixed to mono and fingerprinted by `rusty-chromaprint`
+    (Chromaprint algorithm, preset `test2`; one item is about 0.124 s, so 90 s are about 725 32-bit numbers, ~3 KB per track in the index,
+    schema v7, recomputed when the version string `aud1` or the file changes). Tracks under 15 s are never matched.
+  - Matching: a pair is a candidate only when the lengths agree within 6 % (at least 3 s); candidates are every such pair as long as there
+    are at most 3,000,000 of them (nothing can be missed), above that the pairs sharing a band of a 64-bit sketch of the fingerprint;
+    each candidate is compared with `match_fingerprints` (only segments with score <= 10 count) and joins when the matched share of the
+    shorter track is at least the chosen percentage (90 / 75 / 50). Groups are connected components and show their weakest link. As with
+    pictures and documents only one representative of byte-identical copies takes part.
+  - Why only the first 90 s: they identify a recording and bound the decoding cost per track; the all-pairs and sketch paths bound the matching cost.
+  - Measured: see performance-report.md. Known weakness: see limitations.md (length rule, WMA/APE/Opus, sustained-tone music).

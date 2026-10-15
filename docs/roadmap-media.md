@@ -82,8 +82,8 @@ Nobody can honestly say "the best" without a public comparison. Proposal:
 |---|---|---|
 | A. Exact duplicates of any file (done, v0.3.0) | done | videos, audio, PDFs, everything, safely |
 | B. Duplicate folders + protected folders (**done, v0.4.0**) | done | the biggest practical clean-up win |
-| C. PDF/Office text similarity | 3-5 days | "same document, different file" |
-| D. Audio similarity | 5-8 days | same song in different formats |
+| C. PDF/Office text similarity (**done, v0.5.0**) | done | "same document, different file" |
+| D. Audio similarity (**done, v0.6.0**) | done | same song in different formats |
 | E. Video similarity (Media Foundation first) | 8-12 days | re-encoded/resized videos |
 | F. NTFS-journal speed-up + benchmark vs other tools | 5-8 days | measured, publishable speed |
 

@@ -1,6 +1,9 @@
 //! Scan orchestration: enumerate -> reconcile -> identify -> partial hash -> full hash -> verify
 //! (-> analyse -> match). All state lives in the SQLite index; stages stream bounded pages.
 
+use crate::audio;
+use crate::docsim;
+use crate::doctext;
 use crate::hashing::{self, files_identical, hex, Hash32, BUF_SIZE};
 use crate::identity::{self, query_identity_ex, stat};
 use crate::imaging;
@@ -433,6 +436,12 @@ fn run_inner(store: &Store, cfg: &ScanConfig, cancel: &CancelToken, gen: i64, ou
     if let Some(sim) = &cfg.similarity {
         similarity_stage(store, cfg, sim, cancel, gen, out, rep)?;
     }
+    if let Some(dc) = &cfg.doc_similarity {
+        document_stage(store, cfg, dc, cancel, gen, out, rep)?;
+    }
+    if let Some(ac) = &cfg.audio_similarity {
+        audio_stage(store, cfg, ac, cancel, gen, out, rep)?;
+    }
     rep.emit(Phase::Finalize, 1, 1, 0, 0, None, true);
     Ok(())
 }
@@ -564,6 +573,189 @@ enum ImgRes {
     Cancelled,
 }
 
+enum DocRes {
+    Ok(docsim::DocPrint),
+    Short,
+    Unsupported,
+    Fail(String),
+    Unstable,
+    Cancelled,
+}
+
+/// Read the text of the scan's documents, fingerprint it, and group documents that say (nearly) the same.
+fn document_stage(store: &Store, cfg: &ScanConfig, dc: &DocSimilarityConfig, cancel: &CancelToken, gen: i64, out: &mut ScanOutcome, rep: &mut Reporter) -> Result<()> {
+    let (total, bytes_total) = store.doc_workload(gen)?;
+    let helper = cfg.text_helper.clone();
+    let (mut done, mut bytes_done) = (0u64, 0u64);
+    store.begin()?;
+    let r = run_pool(
+        cfg.cpu_threads,
+        cancel,
+        paged(|after, n| store.rows_needing_doc(gen, after, n)),
+        |row: FileRow, _sc| {
+            if cancel.is_cancelled() {
+                return (row, DocRes::Cancelled);
+            }
+            if !doctext::supports(&row.path) {
+                return (row, DocRes::Unsupported);
+            }
+            let before = stat(&row.path).ok();
+            let res = match doctext::extract_text_isolated(&row.path, helper.as_deref()) {
+                Ok(text) => match (before, stat(&row.path)) {
+                    (Some(b), Ok(a)) if b == a && b.size == row.size && b.mtime_ns == row.mtime_ns => match docsim::fingerprint(&text) {
+                        Some(p) => DocRes::Ok(p),
+                        None => DocRes::Short,
+                    },
+                    _ => DocRes::Unstable,
+                },
+                Err(e) => DocRes::Fail(e.to_string()),
+            };
+            (row, res)
+        },
+        |(row, res)| {
+            done += 1;
+            bytes_done += row.size;
+            match res {
+                DocRes::Ok(p) => {
+                    store.set_doc(row.id, 1, Some(&p))?;
+                    out.stats.docs_read += 1;
+                }
+                DocRes::Short => {
+                    store.set_doc(row.id, 2, None)?;
+                    out.stats.docs_short += 1;
+                }
+                DocRes::Unsupported => {
+                    store.set_doc(row.id, 3, None)?;
+                    out.stats.docs_unsupported += 1;
+                }
+                DocRes::Fail(m) => {
+                    store.set_doc(row.id, 4, None)?;
+                    out.stats.docs_failed += 1;
+                    push_issue(out, rep, row.path.clone(), m);
+                }
+                DocRes::Unstable => {
+                    out.stats.unstable += 1;
+                    push_issue(out, rep, row.path.clone(), "Changed while it was being read; skipped".into());
+                }
+                DocRes::Cancelled => {}
+            }
+            rep.emit(Phase::Documents, done, total, bytes_done, bytes_total, Some(row.path.to_string_lossy().to_string()), false);
+            Ok(())
+        },
+    );
+    store.commit()?;
+    r?;
+    rep.emit(Phase::Documents, total, total, bytes_total, bytes_total, None, true);
+
+    let items: Vec<docsim::DocItem> = store.doc_inputs(gen)?.into_iter().map(|(id, print)| docsim::DocItem { id, print }).collect();
+    let groups = docsim::find_groups(&items, dc.min_percent, cancel)?;
+    rep.emit(Phase::Match, items.len() as u64, items.len() as u64, 0, 0, None, true);
+    for g in groups {
+        let mut files = vec![];
+        for &m in &g.members {
+            if let Some(row) = store.file_by_id(items[m].id)? {
+                files.push(gf(&row, None));
+            }
+        }
+        if files.len() > 1 {
+            out.similar_groups.push(SimilarGroup { id: 0, threshold: dc.min_percent as u32, max_distance: 0, files, basis: SimilarBasis::Text, text_percent: Some(g.min_percent), audio_percent: None });
+        }
+    }
+    for (i, g) in out.similar_groups.iter_mut().enumerate() {
+        g.id = i as u64 + 1;
+    }
+    Ok(())
+}
+
+enum AudRes {
+    Ok(audio::AudioPrint),
+    Short,
+    Unsupported,
+    Fail(String),
+    Unstable,
+    Cancelled,
+}
+
+/// Decode and fingerprint the scan's audio files, then group tracks that are the same recording.
+fn audio_stage(store: &Store, cfg: &ScanConfig, ac: &AudioSimilarityConfig, cancel: &CancelToken, gen: i64, out: &mut ScanOutcome, rep: &mut Reporter) -> Result<()> {
+    let (total, bytes_total) = store.audio_workload(gen)?;
+    let (mut done, mut bytes_done) = (0u64, 0u64);
+    store.begin()?;
+    let r = run_pool(
+        cfg.cpu_threads,
+        cancel,
+        paged(|after, n| store.rows_needing_audio(gen, after, n)),
+        |row: FileRow, _sc| {
+            if cancel.is_cancelled() {
+                return (row, AudRes::Cancelled);
+            }
+            let before = stat(&row.path).ok();
+            let res = match audio::fingerprint_file(&row.path) {
+                Ok(p) => match (before, stat(&row.path)) {
+                    (Some(b), Ok(a)) if b == a && b.size == row.size && b.mtime_ns == row.mtime_ns => AudRes::Ok(p),
+                    _ => AudRes::Unstable,
+                },
+                Err(audio::AudioError::TooShort) => AudRes::Short,
+                Err(audio::AudioError::Unsupported) => AudRes::Unsupported,
+                Err(e) => AudRes::Fail(e.to_string()),
+            };
+            (row, res)
+        },
+        |(row, res)| {
+            done += 1;
+            bytes_done += row.size;
+            match res {
+                AudRes::Ok(p) => {
+                    store.set_audio(row.id, 1, Some(&p))?;
+                    out.stats.audio_read += 1;
+                }
+                AudRes::Short => {
+                    store.set_audio(row.id, 2, None)?;
+                    out.stats.audio_short += 1;
+                }
+                AudRes::Unsupported => {
+                    store.set_audio(row.id, 3, None)?;
+                    out.stats.audio_unsupported += 1;
+                }
+                AudRes::Fail(m) => {
+                    store.set_audio(row.id, 4, None)?;
+                    out.stats.audio_failed += 1;
+                    push_issue(out, rep, row.path.clone(), m);
+                }
+                AudRes::Unstable => {
+                    out.stats.unstable += 1;
+                    push_issue(out, rep, row.path.clone(), "Changed while it was being read; skipped".into());
+                }
+                AudRes::Cancelled => {}
+            }
+            rep.emit(Phase::Audio, done, total, bytes_done, bytes_total, Some(row.path.to_string_lossy().to_string()), false);
+            Ok(())
+        },
+    );
+    store.commit()?;
+    r?;
+    rep.emit(Phase::Audio, total, total, bytes_total, bytes_total, None, true);
+
+    let items: Vec<audio::AudioItem> = store.audio_inputs(gen)?.into_iter().map(|(id, print)| audio::AudioItem { id, print }).collect();
+    let groups = audio::find_groups(&items, ac.min_percent, cancel)?;
+    rep.emit(Phase::Match, items.len() as u64, items.len() as u64, 0, 0, None, true);
+    for g in groups {
+        let mut files = vec![];
+        for &m in &g.members {
+            if let Some(row) = store.file_by_id(items[m].id)? {
+                files.push(gf(&row, None));
+            }
+        }
+        if files.len() > 1 {
+            out.similar_groups.push(SimilarGroup { id: 0, threshold: ac.min_percent as u32, max_distance: 0, files, basis: SimilarBasis::Audio, text_percent: None, audio_percent: Some(g.min_percent) });
+        }
+    }
+    for (i, g) in out.similar_groups.iter_mut().enumerate() {
+        g.id = i as u64 + 1;
+    }
+    Ok(())
+}
+
 fn similarity_stage(store: &Store, cfg: &ScanConfig, sim: &SimilarityConfig, cancel: &CancelToken, gen: i64, out: &mut ScanOutcome, rep: &mut Reporter) -> Result<()> {
     let (total, bytes_total) = store.image_workload(gen)?;
     let mut done = 0u64;
@@ -625,7 +817,7 @@ fn similarity_stage(store: &Store, cfg: &ScanConfig, sim: &SimilarityConfig, can
             }
         }
         if files.len() > 1 {
-            sg.push(SimilarGroup { id: 0, threshold: sim.threshold, max_distance: g.max_distance, files });
+            sg.push(SimilarGroup { id: 0, threshold: sim.threshold, max_distance: g.max_distance, files, basis: SimilarBasis::Picture, text_percent: None, audio_percent: None });
         }
     }
     for (i, g) in sg.iter_mut().enumerate() {

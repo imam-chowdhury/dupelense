@@ -31,6 +31,8 @@ pub enum Phase {
     FullHash,
     Verify,
     Decode,
+    Documents,
+    Audio,
     Match,
     Finalize,
 }
@@ -45,7 +47,9 @@ impl Phase {
             Phase::FullHash => "Reading whole files",
             Phase::Verify => "Confirming identical content",
             Phase::Decode => "Analysing pictures",
-            Phase::Match => "Finding similar pictures",
+            Phase::Documents => "Reading document text",
+            Phase::Audio => "Listening to audio",
+            Phase::Match => "Finding similar files",
             Phase::Finalize => "Finishing",
         }
     }
@@ -77,6 +81,30 @@ impl Default for SimilarityConfig {
     }
 }
 
+/// How alike two documents must be (share of their text that is the same, in percent) to be grouped.
+#[derive(Clone, Copy, Debug, Serialize, Deserialize)]
+pub struct DocSimilarityConfig {
+    pub min_percent: u8,
+}
+
+impl Default for DocSimilarityConfig {
+    fn default() -> Self {
+        Self { min_percent: 75 }
+    }
+}
+
+/// How much of the sound two tracks must share (percent of the shorter one) to count as the same recording.
+#[derive(Clone, Copy, Debug, Serialize, Deserialize)]
+pub struct AudioSimilarityConfig {
+    pub min_percent: u8,
+}
+
+impl Default for AudioSimilarityConfig {
+    fn default() -> Self {
+        Self { min_percent: 75 }
+    }
+}
+
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct ScanConfig {
     pub roots: Vec<PathBuf>,
@@ -92,6 +120,15 @@ pub struct ScanConfig {
     /// Read candidate files in the order they lie on the disk (hard disks only; costs one extra IOCTL per file).
     #[serde(default)]
     pub physical_order: bool,
+    /// Also match documents by their words (None = off).
+    #[serde(default)]
+    pub doc_similarity: Option<DocSimilarityConfig>,
+    /// Also match tracks that are the same recording (None = off).
+    #[serde(default)]
+    pub audio_similarity: Option<AudioSimilarityConfig>,
+    /// Program that understands `--extract-text <file>`; PDFs are read by it with a time limit. None = read in this process.
+    #[serde(default)]
+    pub text_helper: Option<PathBuf>,
     /// Folders listed at the same time (1 = one after the other). Network shares are much faster with several.
     #[serde(default = "one")]
     pub walk_threads: usize,
@@ -133,6 +170,9 @@ impl Default for ScanConfig {
             extensions: default_extensions(),
             any_type: false,
             physical_order: false,
+            doc_similarity: None,
+            audio_similarity: None,
+            text_helper: None,
             walk_threads: 1,
             follow_links: false,
             min_size: 1,
@@ -184,9 +224,31 @@ pub struct SimilarGroup {
     pub threshold: u32,
     pub max_distance: u32,
     pub files: Vec<GroupFile>,
+    /// What the files were matched by.
+    #[serde(default)]
+    pub basis: SimilarBasis,
+    /// Text groups: the weakest match inside the group, in percent.
+    #[serde(default)]
+    pub text_percent: Option<u8>,
+    /// Audio groups: the weakest match inside the group, in percent of the sound.
+    #[serde(default)]
+    pub audio_percent: Option<u8>,
+}
+
+/// How a similar group was found.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub enum SimilarBasis {
+    /// Pictures that look alike.
+    #[default]
+    Picture,
+    /// Documents with (almost) the same words.
+    Text,
+    /// Tracks that are the same recording.
+    Audio,
 }
 
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
+#[serde(default)]
 pub struct ScanStats {
     pub files_seen: u64,
     pub files_added: u64,
@@ -201,6 +263,22 @@ pub struct ScanStats {
     pub unstable: u64,
     pub decode_failed: u64,
     pub unreadable: u64,
+    /// Documents whose text was read and fingerprinted.
+    pub docs_read: u64,
+    /// Documents with too little text to be matched (including scanned pages without a text layer).
+    pub docs_short: u64,
+    /// Documents of a kind whose text cannot be read (old .doc/.xls/.ppt).
+    pub docs_unsupported: u64,
+    /// Documents that could not be opened or whose text could not be read.
+    pub docs_failed: u64,
+    /// Tracks that were decoded and fingerprinted.
+    pub audio_read: u64,
+    /// Tracks shorter than the minimum length.
+    pub audio_short: u64,
+    /// Tracks in a format that cannot be decoded (WMA, APE, Opus...).
+    pub audio_unsupported: u64,
+    /// Tracks that could not be read.
+    pub audio_failed: u64,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]

@@ -1,5 +1,8 @@
 //! Headless engine benchmark.
 //! Usage: bench <dir> [--similar] [--all] [--min-kb N] [--no-physical] [--walk N] [--io N] [--runs N] [--db <path>] [--phases]
+//! --audio[=N] also groups tracks that are the same recording (N = minimum percent, default 75) and reads the Audio kind;
+//! --docs[=N] also groups documents with the same text (N = minimum percent, default 75) and reads the Documents kind;
+//! --helper <exe> runs PDF reading in that program (dupelens.exe).
 //! --all scans every kind of file (pictures, videos, audio, documents, archives and all other types).
 //! Prints one tab-separated line per run: label, seconds, files, groups, bytes_read, hashed_fresh.
 //! With --phases, also prints how long each scan phase took.
@@ -18,6 +21,9 @@ fn main() {
     let phases = a.iter().any(|x| x == "--phases");
     let all = a.iter().any(|x| x == "--all");
     let no_physical = a.iter().any(|x| x == "--no-physical");
+    let docs: Option<u8> = a.iter().find_map(|x| if x == "--docs" { Some(75) } else { x.strip_prefix("--docs=").and_then(|v| v.parse().ok()) });
+    let audio: Option<u8> = a.iter().find_map(|x| if x == "--audio" { Some(75) } else { x.strip_prefix("--audio=").and_then(|v| v.parse().ok()) });
+    let helper: Option<PathBuf> = a.iter().position(|x| x == "--helper").and_then(|i| a.get(i + 1)).map(PathBuf::from);
     let walk: Option<usize> = a.iter().position(|x| x == "--walk").and_then(|i| a.get(i + 1)).and_then(|v| v.parse().ok());
     let min_kb: u64 = a.iter().position(|x| x == "--min-kb").and_then(|i| a.get(i + 1)).and_then(|v| v.parse().ok()).unwrap_or(0);
     let io = a.iter().position(|x| x == "--io").and_then(|i| a.get(i + 1)).and_then(|v| v.parse().ok());
@@ -34,7 +40,12 @@ fn main() {
         let cfg = ScanConfig {
             roots: vec![dir.clone()],
             excluded: vec![],
-            extensions: if all { dupelens_core::kinds::extensions_for(&[dupelens_core::kinds::Category::Picture, dupelens_core::kinds::Category::Video, dupelens_core::kinds::Category::Audio, dupelens_core::kinds::Category::Document, dupelens_core::kinds::Category::Archive]) } else { dupelens_core::default_extensions() },
+            doc_similarity: docs.map(|p| dupelens_core::DocSimilarityConfig { min_percent: p }),
+            audio_similarity: audio.map(|p| dupelens_core::AudioSimilarityConfig { min_percent: p }),
+            text_helper: helper.clone(),
+            extensions: if audio.is_some() && !all {
+                dupelens_core::kinds::extensions_for(&[dupelens_core::kinds::Category::Audio])
+            } else if docs.is_some() && !all { dupelens_core::kinds::extensions_for(&[dupelens_core::kinds::Category::Document]) } else if all { dupelens_core::kinds::extensions_for(&[dupelens_core::kinds::Category::Picture, dupelens_core::kinds::Category::Video, dupelens_core::kinds::Category::Audio, dupelens_core::kinds::Category::Document, dupelens_core::kinds::Category::Archive]) } else { dupelens_core::default_extensions() },
             any_type: all,
             min_size: (min_kb * 1024).max(1),
             physical_order: !no_physical && dupelens_core::storage::recommended_physical_order(&[dir.clone()]),
@@ -57,14 +68,16 @@ fn main() {
             let end = Instant::now();
             let secs = t.elapsed().as_secs_f64();
             println!(
-                "{label}\trun={}\t{secs:.3}s\tfiles={}\texact_groups={}\tsimilar_groups={}\tbytes_read={}\thashed_fresh={}\tunreadable={}",
+                "{label}\trun={}\t{secs:.3}s\tfiles={}\texact_groups={}\tsimilar_groups={}\tbytes_read={}\thashed_fresh={}\tunreadable={}\tdocs_read={}	audio_read={}",
                 run + 1,
                 out.stats.files_seen,
                 out.exact_groups.len(),
                 out.similar_groups.len(),
                 out.stats.bytes_read,
                 out.stats.hashed_fresh,
-                out.stats.unreadable
+                out.stats.unreadable,
+                out.stats.docs_read,
+                out.stats.audio_read
             );
             if phases {
                 let m = marks.lock().unwrap();

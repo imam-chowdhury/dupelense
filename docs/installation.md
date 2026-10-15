@@ -2,7 +2,7 @@
 
 ## For users
 
-1. Run `DupeLens-Setup-0.4.0.exe` (8.8 MiB). Choose **Install for me only** (recommended: no administrator rights needed) or
+1. Run `DupeLens-Setup-0.6.0.exe` (11.3 MiB). Choose **Install for me only** (recommended: no administrator rights needed) or
    **Install for all users** (asks for administrator approval).
 2. Pick a folder (default `%LOCALAPPDATA%\Programs\DupeLens`, or `C:\Program Files\DupeLens` for all users), optionally a desktop shortcut,
    and finish. DupeLens appears in the Start menu and in **Settings > Apps** (uninstall from there).
@@ -11,11 +11,11 @@
 
 Requirements: Windows 10 or 11, 64-bit. Nothing else to install.
 
-Silent/managed install (IT): `DupeLens-Setup-0.4.0.exe /VERYSILENT /NORESTART /CURRENTUSER` (or `/ALLUSERS` from an elevated prompt);
+Silent/managed install (IT): `DupeLens-Setup-0.6.0.exe /VERYSILENT /NORESTART /CURRENTUSER` (or `/ALLUSERS` from an elevated prompt);
 add `/DIR="D:\Apps\DupeLens"` to choose the folder, `/TASKS=desktopicon` for a desktop shortcut. Uninstall:
 `"<install folder>\unins000.exe" /VERYSILENT`. A silent uninstall never deletes user data.
 
-A portable zip (`DupeLens-0.4.0-portable.zip`) is also provided: unzip anywhere and run `dupelens.exe`.
+A portable zip (`DupeLens-0.6.0-portable.zip`) is also provided: unzip anywhere and run `dupelens.exe`.
 
 ## What the installer does and does not do
 
@@ -34,8 +34,8 @@ A portable zip (`DupeLens-0.4.0-portable.zip`) is also provided: unzip anywhere 
 ## Trust and signing
 
 The installer is **not code-signed** (no certificate is available to this project), so Windows SmartScreen may say "unknown publisher"
-on first run (More info > Run anyway). Verify the download with `DupeLens-Setup-0.4.0.exe.sha256`
-(`Get-FileHash .\DupeLens-Setup-0.4.0.exe -Algorithm SHA256`). To sign it, add a `SignTool` definition to `installer\DupeLens.iss`
+on first run (More info > Run anyway). Verify the download with `DupeLens-Setup-0.6.0.exe.sha256`
+(`Get-FileHash .\DupeLens-Setup-0.6.0.exe -Algorithm SHA256`). To sign it, add a `SignTool` definition to `installer\DupeLens.iss`
 (see the comment in `[Setup]`) and rebuild.
 
 ## For maintainers

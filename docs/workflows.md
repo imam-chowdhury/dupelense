@@ -35,6 +35,18 @@ Status of each original behaviour is in `feature-matrix.md`; evidence IDs refer 
    *Mark all copies* and *Review and remove...* work as on the Exact page and nothing is removed before Confirm. A folder that holds even
    one file that is not a duplicate is never listed, an inner folder is not listed when its outer folder is, protected folders are
    never the copy (and win as the original), and a safety pass keeps overlapping reports from taking the last copy of any group.
+   **Documents with the same text** (Scan page, "Also find documents with the same text", with a "How alike" setting of 90 / 75 / 55 %):
+   the words of PDF, Word, PowerPoint, Excel, OpenDocument, EPUB, RTF and text files are read, and documents that say (nearly) the
+   same are grouped on the *Similar files* page whatever their format or layout: a PDF saved again, "final_v2" copies, a Word file and
+   its PDF export, a text copy. The group header says "About N% of the text is the same"; the preview panel and the side-by-side
+   comparison show the start of each document's text. Scanned pages (pictures of text), old .doc/.xls/.ppt files and documents with
+   fewer than 30 words are skipped and counted in the scan summary. Exact byte-for-byte copies are on the Exact page as before.
+   **The same song in different files** (Scan page, "Also find the same song in different files", "How alike" 90 / 75 / 50 %; keep *Audio*
+   ticked): the first 90 seconds of every MP3, FLAC, M4A/AAC, OGG, WAV and AIFF track are listened to and turned into an acoustic
+   fingerprint, so the same recording is grouped whatever the format, bitrate, sample rate, channel layout or volume. Groups appear on the
+   *Similar files* page, headed "Same recording · different file" and "About N% of the sound is the same"; the details panel and the
+   comparison show length, sample rate and channels. Tracks must be about the same length (within 6 %), so a remix, a live version or a
+   cover is not grouped. Tracks under 15 seconds, damaged files and WMA/APE/Opus files are skipped and counted in the scan summary.
 2. *Start scan*. Progress is phase-based and honest: finding files, comparing with the previous scan, checking which files
    are the same on disk, checking file starts and ends, reading whole files, confirming identical content, (analysing
    pictures, finding similar pictures). Each phase shows counts and bytes; *Cancel scan* stops within milliseconds.

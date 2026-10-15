@@ -19,6 +19,10 @@ pub struct GroupView {
     pub max_distance: u32,
     pub stale: bool,
     pub files: Vec<GroupFile>,
+    /// Document groups: the weakest text match inside the group, in percent.
+    pub text_percent: Option<u8>,
+    /// Audio groups: the weakest match inside the group, in percent of the sound.
+    pub audio_percent: Option<u8>,
 }
 
 impl GroupView {
@@ -44,8 +48,21 @@ impl GroupView {
             };
             (format!("Duplicate group {} · {} files", pos + 1, self.files.len()), sub, badge.to_string(), warn)
         } else {
-            let badge = if self.stale { "From last session · rescan to refresh" } else { "Look alike · not identical" };
-            (format!("Similar group {} · {} files", pos + 1, self.files.len()), "Compare before removing anything".to_string(), badge.to_string(), true)
+            let badge = if self.stale {
+                "From last session · rescan to refresh"
+            } else if self.text_percent.is_some() {
+                "Same text · different file"
+            } else if self.audio_percent.is_some() {
+                "Same recording · different file"
+            } else {
+                "Look alike · not identical"
+            };
+            let sub = match (self.text_percent, self.audio_percent) {
+                (Some(p), _) => format!("About {p}% of the text is the same · compare before removing anything"),
+                (None, Some(p)) => format!("About {p}% of the sound is the same · listen before removing anything"),
+                _ => "Compare before removing anything".to_string(),
+            };
+            (format!("Similar group {} · {} files", pos + 1, self.files.len()), sub, badge.to_string(), true)
         }
     }
 }

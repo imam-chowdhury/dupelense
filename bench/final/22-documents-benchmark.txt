@@ -1,0 +1,21 @@
+﻿# dir=C:\Users\ihc\Documents\Clone PictureEcho\bench\docs-bench similar=false io_threads=4 (auto would be 4) rotational=Some(false)
+first_scan	run=1	1.674s	files=2002	exact_groups=0	similar_groups=503	bytes_read=5420907	hashed_fresh=776	unreadable=0	docs_read=2002
+  phase Enumerate	0.014s
+  phase Reconcile	0.013s
+  phase Identify	0.049s
+  phase PartialHash	0.001s
+  phase FullHash	0.001s
+  phase Verify	0.086s
+  phase Documents	1.495s
+  phase Match	0.013s
+  phase Finalize	0.000s
+cached_rescan	run=1	0.209s	files=2002	exact_groups=0	similar_groups=503	bytes_read=0	hashed_fresh=0	unreadable=0	docs_read=0
+  phase Enumerate	0.181s
+  phase Reconcile	0.001s
+  phase Identify	0.003s
+  phase PartialHash	0.001s
+  phase FullHash	0.001s
+  phase Verify	0.001s
+  phase Documents	0.007s
+  phase Match	0.012s
+  phase Finalize	0.000s

@@ -104,6 +104,8 @@ struct PreviewRes {
     image: Option<SharedPixelBuffer<Rgba8Pixel>>,
     details: Option<dupelens_core::photo::PhotoDetails>,
     error: Option<String>,
+    /// Documents: the start of their text.
+    text: Option<String>,
 }
 
 #[derive(Clone, Copy)]
@@ -251,7 +253,28 @@ fn spawn_preview_worker(rx: Receiver<PreviewReq>, latest: Arc<[AtomicU64; 3]>, u
                     Err(e) => (None, Some(friendly_error(&e))),
                 }
             };
-            let res = PreviewRes { seq: req.seq, slot: req.slot, image, details, error };
+            let cat = dupelens_core::kinds::category_of(&req.path);
+            let text = if picture {
+                None
+            } else if cat == dupelens_core::kinds::Category::Document && dupelens_core::doctext::supports(&req.path) {
+                let exe = std::env::current_exe().ok();
+                Some(match dupelens_core::doctext::extract_text_isolated(&req.path, exe.as_deref()) {
+                    Ok(t) if dupelens_core::doctext::looks_garbled(&t) => "This document's text uses a script that could not be read correctly from the PDF, so it cannot be shown here. Files made the same way are still compared with each other.".to_string(),
+                    Ok(t) => {
+                        let ex = dupelens_core::doctext::excerpt(&t, 1200);
+                        if ex.is_empty() { "No readable text in this document (a scanned page?).".to_string() } else { format!("Text starts:\n\n{ex}") }
+                    }
+                    Err(e) => format!("({e})"),
+                })
+            } else if cat == dupelens_core::kinds::Category::Audio && dupelens_core::audio::supports(&req.path) {
+                Some(match dupelens_core::audio::info(&req.path) {
+                    Ok(i) => format!("Audio file\n{}\n\nDouble-click it or press Open to play it.", i.describe()),
+                    Err(e) => format!("Audio file\n({e})\n\nDouble-click it or press Open to play it."),
+                })
+            } else {
+                None
+            };
+            let res = PreviewRes { seq: req.seq, slot: req.slot, image, details, error, text };
             let _ = ui.upgrade_in_event_loop(move |_| {
                 if let Some(c) = ctx() {
                     c.preview_ready(res);
@@ -275,11 +298,11 @@ fn friendly_error(e: &dupelens_core::Error) -> String {
 }
 
 fn exact_view(g: &ExactGroup, stale: bool) -> GroupView {
-    GroupView { exact: true, size: g.size, verification: Some(g.verification.clone()), max_distance: 0, stale, files: g.files.clone() }
+    GroupView { exact: true, size: g.size, verification: Some(g.verification.clone()), max_distance: 0, stale, files: g.files.clone(), text_percent: None, audio_percent: None }
 }
 
 fn similar_view(g: &SimilarGroup, stale: bool) -> GroupView {
-    GroupView { exact: false, size: 0, verification: None, max_distance: g.max_distance, stale, files: g.files.clone() }
+    GroupView { exact: false, size: 0, verification: None, max_distance: g.max_distance, stale, files: g.files.clone(), text_percent: g.text_percent, audio_percent: g.audio_percent }
 }
 
 fn progress_texts(p: &Progress) -> (String, String, f32) {
@@ -345,6 +368,10 @@ impl Ctx {
         ui.set_kind_other(s.kind_other);
         ui.set_min_size_mode(s.min_size_mode);
         ui.set_similar_on(s.similar_on);
+        ui.set_docs_similar_on(s.docs_similar_on);
+        ui.set_docs_strictness(s.docs_strictness);
+        ui.set_audio_similar_on(s.audio_similar_on);
+        ui.set_audio_strictness(s.audio_strictness);
         ui.set_strictness(s.strictness as i32);
         ui.set_full_verify(s.full_verify);
         ui.set_follow_links(s.follow_links);
@@ -358,6 +385,10 @@ impl Ctx {
         let ui = self.ui();
         let mut s = self.settings.borrow_mut();
         s.similar_on = ui.get_similar_on();
+        s.docs_similar_on = ui.get_docs_similar_on();
+        s.docs_strictness = ui.get_docs_strictness().clamp(0, 2);
+        s.audio_similar_on = ui.get_audio_similar_on();
+        s.audio_strictness = ui.get_audio_strictness().clamp(0, 2);
         s.strictness = ui.get_strictness().clamp(1, 12) as u32;
         s.full_verify = ui.get_full_verify();
         s.follow_links = ui.get_follow_links();
@@ -412,7 +443,7 @@ impl Ctx {
         let free: u64 = sh.exact.groups.iter().map(|g| (g.distinct_physical() as u64).saturating_sub(1) * g.size).sum();
         ui.set_exact_summary(format!("{} · {} · {} can be freed", fmt::plural(sh.exact.groups.len() as u64, "group", "groups"), fmt::plural(fe as u64, "file", "files"), fmt::size(free)).into());
         let fs: usize = sh.similar.groups.iter().map(|g| g.files.len()).sum();
-        ui.set_similar_summary(format!("{} · {}", fmt::plural(sh.similar.groups.len() as u64, "group", "groups"), fmt::plural(fs as u64, "picture", "pictures")).into());
+        ui.set_similar_summary(format!("{} · {}", fmt::plural(sh.similar.groups.len() as u64, "group", "groups"), fmt::plural(fs as u64, "file", "files")).into());
         ui.set_exact_count_text(if sh.exact.groups.is_empty() { "".into() } else { sh.exact.groups.len().to_string().into() });
         ui.set_similar_count_text(if sh.similar.groups.is_empty() { "".into() } else { sh.similar.groups.len().to_string().into() });
         let stale_e = sh.exact.groups.iter().any(|g| g.stale);
@@ -836,6 +867,9 @@ impl Ctx {
         let ui = self.ui();
         match res.slot {
             0 => {
+                if let Some(t) = &res.text {
+                    ui.set_preview_note(t.clone().into());
+                }
                 if let Some(b) = res.image {
                     ui.set_preview(to_image(b));
                 }
@@ -849,8 +883,18 @@ impl Ctx {
                     ui.set_details(rows(d));
                 }
             }
-            1 => ui.set_cmp_left(res.image.map(to_image).unwrap_or_default()),
-            _ => ui.set_cmp_right(res.image.map(to_image).unwrap_or_default()),
+            1 => {
+                if let Some(t) = &res.text {
+                    ui.set_cmp_left_note(t.clone().into());
+                }
+                ui.set_cmp_left(res.image.map(to_image).unwrap_or_default());
+            }
+            _ => {
+                if let Some(t) = &res.text {
+                    ui.set_cmp_right_note(t.clone().into());
+                }
+                ui.set_cmp_right(res.image.map(to_image).unwrap_or_default());
+            }
         }
     }
 
@@ -926,13 +970,30 @@ impl Ctx {
         ui.set_cmp_left(self.shared.borrow().thumb(l.file_id).unwrap_or_default());
         ui.set_cmp_right(self.shared.borrow().thumb(r.file_id).unwrap_or_default());
         self.refresh_compare_marks(cs);
-        for (slot, file, set) in [(1usize, &l, true), (2usize, &r, false)] {
-            if dupelens_core::kinds::category_of(&file.path).has_preview() {
+        for (slot, file, left) in [(1usize, &l, true), (2usize, &r, false)] {
+            let cat = dupelens_core::kinds::category_of(&file.path);
+            let note: &str = if cat.has_preview() {
                 self.request_preview(slot, file.path.clone(), 1400, false);
-            } else if set {
-                ui.set_cmp_left(Image::default());
+                ""
             } else {
-                ui.set_cmp_right(Image::default());
+                if left {
+                    ui.set_cmp_left(Image::default());
+                } else {
+                    ui.set_cmp_right(Image::default());
+                }
+                if (cat == dupelens_core::kinds::Category::Document && dupelens_core::doctext::supports(&file.path))
+                    || (cat == dupelens_core::kinds::Category::Audio && dupelens_core::audio::supports(&file.path))
+                {
+                    self.request_preview(slot, file.path.clone(), 0, false);
+                    "Reading the file…"
+                } else {
+                    "No picture preview for this kind of file."
+                }
+            };
+            if left {
+                ui.set_cmp_left_note(note.into());
+            } else {
+                ui.set_cmp_right_note(note.into());
             }
         }
     }
@@ -1208,7 +1269,24 @@ impl Ctx {
         let mut parts = vec![format!("Scanned {} ({}) in {:.1} s.", what, fmt::plural(st.files_seen, "file", "files"), elapsed.as_secs_f64())];
         parts.push(format!("{} found ({} can be freed).", fmt::plural(out.exact_groups.len() as u64, "exact group", "exact groups"), fmt::size(free)));
         if self.settings.borrow().similar_on {
-            parts.push(format!("{} of similar pictures.", fmt::plural(out.similar_groups.len() as u64, "group", "groups")));
+            let n = out.similar_groups.iter().filter(|g| g.basis == dupelens_core::SimilarBasis::Picture).count();
+            parts.push(format!("{} of similar pictures.", fmt::plural(n as u64, "group", "groups")));
+        }
+        if self.settings.borrow().docs_similar_on {
+            let n = out.similar_groups.iter().filter(|g| g.basis == dupelens_core::SimilarBasis::Text).count();
+            parts.push(format!("{} of documents with the same text ({} read).", fmt::plural(n as u64, "group", "groups"), fmt::plural(st.docs_read, "document", "documents")));
+            let skipped = st.docs_short + st.docs_unsupported + st.docs_failed;
+            if skipped > 0 {
+                parts.push(format!("{} had no usable text (too short, scanned pages, old Office formats or unreadable).", fmt::plural(skipped, "document", "documents")));
+            }
+        }
+        if self.settings.borrow().audio_similar_on {
+            let n = out.similar_groups.iter().filter(|g| g.basis == dupelens_core::SimilarBasis::Audio).count();
+            parts.push(format!("{} of the same recording ({} listened to).", fmt::plural(n as u64, "group", "groups"), fmt::plural(st.audio_read, "track", "tracks")));
+            let skipped = st.audio_short + st.audio_unsupported + st.audio_failed;
+            if skipped > 0 {
+                parts.push(format!("{} could not be matched (too short, a format that cannot be read such as WMA, APE or Opus, or damaged).", fmt::plural(skipped, "track", "tracks")));
+            }
         }
         parts.push(format!(
             "Since the last scan: {} new, {} changed, {} renamed, {} gone. {} read from disk.",
@@ -1731,7 +1809,7 @@ impl Ctx {
                 ));
             }
             ui.set_plan_summary(text.into());
-            ui.set_plan_warning(if similar { "These pictures are similar, not identical. Look at the comparison first; removed pictures cannot be told apart by content.".into() } else { "".into() });
+            ui.set_plan_warning(if similar { "These files are similar, not identical. Look at them side by side first; once removed, the difference cannot be told from the content.".into() } else { "".into() });
     }
 
     /// Free version: remove only as many files as are still allowed today.
@@ -1936,18 +2014,33 @@ impl Ctx {
 
     fn persist_current(&self) {
         let sh = self.shared.borrow();
-        let mk = |tab: &model::TabData| -> Vec<(bool, u64, Option<dupelens_core::Verification>, u32, Vec<dupelens_core::GroupFile>)> {
-            tab.groups.iter().map(|g| (g.exact, g.size, g.verification.clone(), g.max_distance, g.files.clone())).collect()
+        let mk = |tab: &model::TabData| -> Vec<(bool, u64, Option<dupelens_core::Verification>, u32, Vec<dupelens_core::GroupFile>, Option<u8>, Option<u8>)> {
+            tab.groups.iter().map(|g| (g.exact, g.size, g.verification.clone(), g.max_distance, g.files.clone(), g.text_percent, g.audio_percent)).collect()
         };
         let exact: Vec<ExactGroup> = mk(&sh.exact)
             .into_iter()
             .enumerate()
-            .map(|(i, (_, size, ver, _, files))| {
+            .map(|(i, (_, size, ver, _, files, _, _))| {
                 let phys: HashSet<&str> = files.iter().map(|f| f.physical.as_str()).collect();
                 ExactGroup { id: i as u64 + 1, size, hash_hex: String::new(), verification: ver.unwrap_or(dupelens_core::Verification::HashOnly), recoverable_bytes: (phys.len() as u64).saturating_sub(1) * size, files }
             })
             .collect();
-        let similar: Vec<SimilarGroup> = mk(&sh.similar).into_iter().enumerate().map(|(i, (_, _, _, md, files))| SimilarGroup { id: i as u64 + 1, threshold: 0, max_distance: md, files }).collect();
+        let similar: Vec<SimilarGroup> = mk(&sh.similar).into_iter().enumerate().map(|(i, (_, _, _, md, files, tp, ap))| SimilarGroup {
+                id: i as u64 + 1,
+                threshold: 0,
+                max_distance: md,
+                files,
+                basis: if ap.is_some() {
+                    dupelens_core::SimilarBasis::Audio
+                } else if tp.is_some() {
+                    dupelens_core::SimilarBasis::Text
+                } else {
+                    dupelens_core::SimilarBasis::Picture
+                },
+                text_percent: tp,
+                audio_percent: ap,
+            })
+            .collect();
         drop(sh);
         self.persist_outcome(Saved { time: chrono::Local::now().timestamp(), exact, similar, stats: ScanStats::default() });
     }
@@ -2020,6 +2113,11 @@ impl Ctx {
 }
 
 fn main() {
+    // helper mode: the program started by itself to read the text of one PDF (see dupelens_core::doctext)
+    let args: Vec<String> = std::env::args().collect();
+    if args.len() >= 3 && args[1] == "--extract-text" {
+        std::process::exit(dupelens_core::doctext::helper_main(Path::new(&args[2])));
+    }
     let t0 = Instant::now();
     let dir = data_dir();
     let _ = std::fs::create_dir_all(&dir);
@@ -2135,7 +2233,7 @@ fn main() {
                     distance: None,
                 })
                 .collect();
-            groups.push(GroupView { exact: true, size: 1_000_000 + (g as u64 % 5000), verification: Some(dupelens_core::Verification::ByteIdentical), max_distance: 0, stale: false, files });
+            groups.push(GroupView { exact: true, size: 1_000_000 + (g as u64 % 5000), verification: Some(dupelens_core::Verification::ByteIdentical), max_distance: 0, stale: false, files, text_percent: None, audio_percent: None });
         }
         c.rebuild_tabs(groups, vec![]);
         ui.set_page(1);

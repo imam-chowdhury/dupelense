@@ -1,7 +1,7 @@
 # Test report
 
 Run: `cargo test --release --workspace` on the shipped configuration (static CRT). Raw output: `bench\final\01-cargo-test.txt`.
-Result (v0.4.0): **71 passed, 0 failed**. Fixtures are generated on the fly by `fixture-gen`, whose ground
+Result (v0.6.0): **95 passed, 0 failed**. Fixtures are generated on the fly by `fixture-gen`, whose ground
 truth is derived *by construction* and shares no code with the detector.
 
 ## Automated tests
@@ -67,6 +67,14 @@ identical to the engine's result (`bench\final\02-engine-matrix.txt`). Similarit
 | `folders.rs` (4) | Real files, real scan, real index: copies found (Backup/Photos 2019 identical, 2020 contained, Odd not listed), protection picks the direction, rules never select a protected file, a plan with a protected file is refused (and accepted without protection), protection typed as `\\localhost\C$\...` matches files stored as `\\?\UNC\...`. |
 | Protected + duplicate folders (v0.4.0) | tree shows a Protect switch per folder; Backup protected, scanned: 3 cards show the blue "Protected" badge; page "Duplicate folders" lists Photos\2019 as an exact copy of the protected Backup\2019 (not the reverse); mark, review (4 files), confirm: Photos 8 -> 4, Backup unchanged at 7 (`bench\final\19-protect-and-folders-ui-test.txt`, screenshots 50-54) |
 | Duplicate folders after restart + swap (v0.4.0) | scan, close, reopen: navigation shows "Duplicate folders, 2" from the restored results; *Remove the other* turns Photos\2019 into Backup\2019; mark, review, confirm: Backup\2019's 4 files go, Photos untouched (`bench\final\20-folder-swap-ui-test.txt`, screenshot 55) |
+| `doctext::tests` (7) | Text from docx/pptx/xlsx/odt (runs split inside words stay whole, slides in numeric order, deleted text skipped, entities, CDATA), plain text encodings, RTF (fonts, escapes, \\u), repair of wrongly decoded text and a check that real accented/Bengali text is left alone, recognition of unreadable-script garbage, excerpt, unsupported/missing/damaged files. |
+| `docsim::tests` (6) | Same words in any layout/case/punctuation are identical, scores fall with the share of edited words, short texts are not fingerprinted and Bengali words count, groups collect versions and leave others alone, stricter thresholds split what looser ones join, 120 documents grouped correctly and cancellation stops. |
+| `docs.rs` (4) | Real PDFs (plain and compressed, three byte layouts), Word files and text: six versions of a contract in one group across formats, a PDF and a Word file with the same words at 100 %, byte-identical copy on the Exact page, unrelated/short/scanned/old-format documents counted and never grouped, stricter setting drops the edited version, rescans read nothing and an edit reads one file, off unless asked. |
+| Similar documents in the app (v0.5.0) | six documents printed by Edge, Word files and text; scan with "documents with the same text" on: "Similar files, 3" groups (the contract family of five at 81 %, the report as PDF and Word at 100 %, a Bengali PDF pair), the preview panel and the compare view show the text, the damaged PDF is reported, the old .doc is skipped (`bench\final\21-documents-ui-test.txt`, screenshots 60-63) |
+| Audio engine (v0.6.0) | 5 unit tests on synthetic songs: the same song as 16/22/44/48 kHz, mono/stereo, louder/quieter, with noise and with a missing start is grouped; other songs are not; a short, a damaged and an unsupported file are counted; the sketch path used for libraries of more than 3,000,000 comparable pairs finds the same groups as the full comparison |
+| Audio in real codecs (v0.6.0) | 2 end-to-end tests: one recording as MP3 128 kbit/s, MP3 64 kbit/s 22 kHz mono, M4A 128 kbit/s, M4A 48 kHz louder and FLAC 22 kHz mono lands in one group (weakest link 100 %), two other songs in none, the byte-identical copy stands behind its twin, the Opus file, the damaged MP3 and the 3-byte file are counted, a rescan decodes nothing again |
+| Similar audio in the app (v0.6.0) | music folder of 5 formats of one song plus two other songs; scan with "same song in different files": "Similar files, 1", one group of 5 "Same recording · different file / About 100 % of the sound is the same", the preview shows "Audio file 0:20 · 44.1 kHz · stereo", the compare view shows it on both sides (`bench\final\23-audio-ui-test.txt`, screenshots 64-67) |
+| Document benchmark (v0.5.0) | 2,002 documents in 1.7 s, 503 groups as planted (`bench\final\22`, `performance-report.md`) |
 | 100,000-group synthetic list | loads, scrolls, applies a rule; see performance report for latencies |
 
 ## Defects found and fixed during testing (kept for honesty)

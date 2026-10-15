@@ -1,0 +1,7 @@
+﻿options on the scan page: Also find similar pictures (resized, re-saved or rotated copies; pictures only) [Off] | Also find documents with the same text (re-saved PDFs, Word files, copies with small edits) [Off] | Also find the same song in different files (MP3, FLAC, M4A… any bitrate or format) [On]
+scan: Listens to the first 90 seconds of each MP3, FLAC, M4A/AAC, OGG, WAV or AIFF track and groups tracks that are the same recording, whatever the format, bitrate or volume. Tracks must be about the same length. WMA, APE and Opus files cannot be read. Keep Audio ticked above.
+nav: Exact duplicates | Similar files, 1
+groups: Similar group 1 · 5 files | Similar group 1 · 5 files (continued)
+badges: About 100% of the sound is the same · listen before removing anything | Same recording · different file
+preview: Audio file 0:20 · 44.1 kHz · stereo Double-click it or press Open to play it.
+compare panes: 3 audio notes shown

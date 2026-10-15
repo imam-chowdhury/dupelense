@@ -637,6 +637,7 @@ component ComparePane inherits Rectangle {
     in property <image> img;
     in property <string> heading;
     in property <string> info;
+    in property <string> note;
     in property <string> status;
     in property <bool> marked;
     callback keep();
@@ -652,6 +653,7 @@ component ComparePane inherits Rectangle {
             vertical-stretch: 1;
             clip: true;
             Image { source: root.img; width: 100%; height: 100%; image-fit: contain; }
+            Text { text: root.note; color: #d1d5db; font-size: 13px; wrap: word-wrap; width: parent.width - 16px; x: 8px; y: 8px; vertical-alignment: top; }
         }
         HorizontalLayout {
             spacing: 8px;
@@ -760,6 +762,12 @@ export component AppWindow inherits Window {
     in property <[FolderRow]> folder-rows;
     in-out property <string> extensions-text;
     in-out property <bool> follow-links: false;
+    in-out property <bool> docs-similar-on: false;
+    in-out property <int> docs-strictness: 1;
+    in-out property <bool> audio-similar-on: false;
+    in-out property <int> audio-strictness: 1;
+    in property <string> cmp-left-note;
+    in property <string> cmp-right-note;
     in-out property <bool> kind-pictures: true;
     in-out property <bool> kind-videos: true;
     in-out property <bool> kind-audio: true;
@@ -864,7 +872,7 @@ export component AppWindow inherits Window {
                 }
                 NavItem { label: "Scan"; active: root.page == 0; clicked => { root.page = 0; root.page-changed(0); } }
                 NavItem { label: "Exact duplicates"; count: root.exact-count-text; active: root.page == 1; clicked => { root.page = 1; root.page-changed(1); } }
-                NavItem { label: "Similar pictures"; count: root.similar-count-text; active: root.page == 2; clicked => { root.page = 2; root.page-changed(2); } }
+                NavItem { label: "Similar files"; count: root.similar-count-text; active: root.page == 2; clicked => { root.page = 2; root.page-changed(2); } }
                 NavItem { label: "Duplicate folders"; count: root.folder-count-text; active: root.page == 6; clicked => { root.page = 6; root.page-changed(6); } }
                 NavItem { label: "History"; active: root.page == 3; clicked => { root.page = 3; root.page-changed(3); } }
                 NavItem { label: "Settings"; active: root.page == 4; clicked => { root.page = 4; root.page-changed(4); } }
@@ -977,6 +985,20 @@ export component AppWindow inherits Window {
                                     Slider { minimum: 1; maximum: 12; value: root.strictness; changed(v) => { root.strictness = Math.round(v); root.settings-changed(); } enabled: !root.busy; horizontal-stretch: 1; accessible-label: "Similarity tolerance"; }
                                     Text { text: root.strictness <= 3 ? "Very close only" : (root.strictness <= 7 ? "Balanced" : "Loose, review carefully"); vertical-alignment: center; color: Palette.foreground; min-width: 150px; }
                                 }
+                                CheckBox { text: "Also find documents with the same text (re-saved PDFs, Word files, copies with small edits)"; checked <=> root.docs-similar-on; enabled: !root.busy; toggled => { root.settings-changed(); } }
+                                if root.docs-similar-on: HorizontalLayout {
+                                    spacing: 12px;
+                                    Text { text: "How alike"; vertical-alignment: center; color: Palette.foreground; }
+                                    ComboBox { model: ["Very close (90% of the text or more)", "Close (75% or more)", "Loose (55% or more)"]; current-index <=> root.docs-strictness; selected(v) => { root.settings-changed(); } enabled: !root.busy; min-width: 280px; accessible-label: "How alike documents must be"; }
+                                }
+                                if root.docs-similar-on: Hint { text: "Reads the words of PDF, Word, PowerPoint, Excel, OpenDocument, EPUB, RTF and text files. Scanned pages (pictures of text) and old .doc/.xls/.ppt files have no readable text and are skipped. Keep Documents ticked above."; }
+                                CheckBox { text: "Also find the same song in different files (MP3, FLAC, M4A… any bitrate or format)"; checked <=> root.audio-similar-on; enabled: !root.busy; toggled => { root.settings-changed(); } }
+                                if root.audio-similar-on: HorizontalLayout {
+                                    spacing: 12px;
+                                    Text { text: "How alike"; vertical-alignment: center; color: Palette.foreground; }
+                                    ComboBox { model: ["Very close (90% of the sound or more)", "Close (75% or more)", "Loose (50% or more)"]; current-index <=> root.audio-strictness; selected(v) => { root.settings-changed(); } enabled: !root.busy; min-width: 280px; accessible-label: "How alike tracks must be"; }
+                                }
+                                if root.audio-similar-on: Hint { text: "Listens to the first 90 seconds of each MP3, FLAC, M4A/AAC, OGG, WAV or AIFF track and groups tracks that are the same recording, whatever the format, bitrate or volume. Tracks must be about the same length. WMA, APE and Opus files cannot be read. Keep Audio ticked above."; }
                                 CheckBox { text: "Re-read every file instead of trusting earlier results"; checked <=> root.full-verify; enabled: !root.busy; toggled => { root.settings-changed(); } }
                                 Hint { text: "Normally, files that have not changed since the last scan are not read again. Turn this on for a full check."; }
                             }
@@ -1067,11 +1089,11 @@ export component AppWindow inherits Window {
                 }
 
                 if root.page == 2: ResultsPage {
-                    title: "Similar pictures";
-                    explainer: "These are NOT identical files. They look alike (resized, re-saved or rotated). Compare them before removing anything.";
+                    title: "Similar files";
+                    explainer: "These are NOT identical files. Pictures that look alike (resized, re-saved or rotated), documents with (almost) the same words and tracks that are the same recording. Compare them before removing anything.";
                     summary: root.similar-summary;
                     banner: root.similar-banner;
-                    empty-text: root.busy ? "Scanning…" : "No similar pictures to show. Turn on “Also find similar pictures” on the Scan page and scan again.";
+                    empty-text: root.busy ? "Scanning…" : "No similar files to show. Turn on “Also find similar pictures”, “…documents with the same text” or “…the same song” on the Scan page and scan again.";
                     model: root.similar-model;
                     selection-text: root.selection-text;
                     has-selection: root.has-selection;
@@ -1449,6 +1471,7 @@ export component AppWindow inherits Window {
                     img: root.cmp-left;
                     heading: root.cmp-left-title;
                     info: root.cmp-left-info;
+                    note: root.cmp-left-note;
                     marked: root.cmp-left-marked;
                     status: root.cmp-left-marked ? "Remove" : "Keep";
                     keep => { root.compare-keep(0); }
@@ -1458,6 +1481,7 @@ export component AppWindow inherits Window {
                     img: root.cmp-right;
                     heading: root.cmp-right-title;
                     info: root.cmp-right-info;
+                    note: root.cmp-right-note;
                     marked: root.cmp-right-marked;
                     status: root.cmp-right-marked ? "Remove" : "Keep";
                     keep => { root.compare-keep(1); }

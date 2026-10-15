@@ -143,6 +143,39 @@ drive and can be overridden (Settings > Disk reading).
 
 What is not measured: cold SSD behaviour, other NAS models, USB disks, SMR drives, and speed relative to other duplicate finders.
 
+## Documents with the same text (v0.5.0, measured 2026-10-15)
+
+Same machine (i7-12700K, SSD). Set of 2,002 documents: 500 families of three (Word file, plain-text copy with the same words, Word
+file with about 4 % of the words edited), 400 unrelated notes, and 102 PDFs printed by Microsoft Edge (6 different documents, each in
+17 byte-different copies). Raw output: `bench\final\22-documents-benchmark.txt`.
+
+| | result |
+|---|---|
+| first scan, all 2,002 documents read, fingerprinted and grouped | **1.7 s** (documents phase 1.5 s, matching 13 ms) |
+| of which PDFs | 102 read by the helper process at about 50 ms each (including starting the process) |
+| cached rescan | 0.2 s (nothing is read again) |
+| groups | 503 = the 500 planted families + 3 PDF families; no unrelated note grouped |
+
+Not measured: very large libraries (100,000+ documents), documents of hundreds of pages, other PDF producers (Word, LibreOffice, scanners).
+
+## The same song in different files (v0.6.0, measured 2026-10-15)
+
+Same machine (i7-12700K, SSD, 10 decoding threads). Set of 300 tracks of 60 s: 80 songs each as MP3 128 kbit/s, MP3 64 kbit/s 22 kHz mono and
+AAC (M4A) 96 kbit/s 48 kHz 1.3x louder, plus 60 unrelated songs (`tools\gen-audio-bench.py 80 60 60`, 222 MB). Raw output:
+`bench\final\24-audio-benchmark.txt`.
+
+| | result |
+|---|---|
+| groups | **80 = the 80 planted families; none of the 60 unrelated songs grouped** |
+| first scan, CPU cool | **2.2-2.9 s** (300 tracks decoded and fingerprinted, about 100-135 tracks/s) |
+| first scan, CPU already hot from a previous heavy run | 7.7-9.2 s (the machine's sustained power limit; the figure to expect for long continuous use) |
+| cached rescan | 0.35-0.39 s (nothing is decoded again; this is the comparison of all 44,850 pairs, which all have the same length here) |
+
+Only the first 90 s of a track are decoded, so a 3-4 minute song costs the same as a 90 s one (these test tracks are 60 s, so real music costs up to
+1.5x more per track). Not measured: libraries of 10,000+ tracks, spinning disks or network shares (decoding is CPU-bound for MP3/AAC; the storage
+policy of D-025 applies to the reading), very different track lengths, real recorded music (the test songs are synthetic; the end-to-end test
+with real codecs is in `test-report.md`).
+
 ## Reproduce
 
 `tools\run-final-benchmarks.ps1` (everything), or the individual scripts `bench-engine.ps1`, `bench-app.ps1`,

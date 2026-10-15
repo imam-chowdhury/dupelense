@@ -14,10 +14,15 @@
 
 ## Product limits
 
-* **Look-alike matching exists for pictures only.** Videos, audio, PDFs and other documents are matched when they are *identical*
-  (byte for byte, any container). Re-encoded videos, the same song at another bitrate or a re-saved PDF are not recognised as the
-  same; see `roadmap-media.md` for how that would be built and what it costs.
-* **No preview for non-pictures** (no video frames, no PDF pages, no audio player): the card shows the file kind; use Open.
+* **Look-alike matching exists for pictures, documents (text) and audio.** Videos are matched only when they are *identical* (byte for
+  byte, any container); re-encoded or resized videos are not recognised as the same yet (`roadmap-media.md`, step E).
+* **Audio matching** reads MP3, FLAC, M4A/AAC, OGG Vorbis, WAV and AIFF. WMA, APE and Opus files cannot be decoded by the built-in reader:
+  they are counted, never matched (exact copies still are). Only the first 90 seconds are compared and tracks must have about the same
+  length (within 6 %), so a song with a long silence added or a different edit is not grouped; remixes, live versions and covers are
+  different recordings and are not grouped. Music with very little change over time (white noise, a single sustained tone) carries too
+  little to fingerprint and may group wrongly or not at all. The percentage is the share of the shorter track that matches.
+* **No preview for pictures-less kinds** (no video frames, no PDF pages, no audio player): the card shows the kind and, for audio, the length
+  and format, and for documents the start of the text; use Open to play or read the file.
 * **"All other files" mode keeps one row per file in the local index** (about 0.5 KB each), so a 3-million-file drive needs roughly
   1.5 GB of index space; use "Ignore files smaller than" to keep it small. The index lives in `%LOCALAPPDATA%\DupeLens`.
 * **HEIC/HEIF** is not decoded (exact detection works; similarity and thumbnails do not). The original used Windows
@@ -43,6 +48,13 @@
 * **Half-painted window after restoring from the taskbar** was reported once on the owner's PC and could not be reproduced here; v0.3.1 adds a
   forced full repaint on restore/focus (D-026) based on the renderer's source. If it still happens, send a screenshot and the Windows
   display scaling and graphics driver.
+* **Documents with the same text** need a readable text layer. Not covered: scanned pages and photos of text (needs OCR), old binary Office files
+  (.doc, .xls, .ppt), documents with fewer than 30 words, spreadsheets that are mostly numbers. The match score is an estimate (about
+  +-5 points) of how many three-word phrases the two texts share, so many small edits spread through a document lower it more than one
+  rewritten paragraph does; use "Loose" for that. PDFs in a script that the built-in PDF reader cannot map to Unicode (checked: Bengali
+  from a browser's PDF printer) come out as unreadable characters: two such PDFs made the same way still match each other, a PDF does
+  not match the same text in a Word file, and the preview says the text cannot be shown. A more capable PDF reader (PDFium) would fix
+  this. Documents are compared by words only, not by layout, images or formatting.
 * **Duplicate folders** compare folders by relative file names and exact content: the same photos under different file names, or a folder
   whose files are spread over several other folders, are not recognised as copies (the files themselves still show on the Exact page).
   The claim covers what the scan looked at (the chosen file kinds, files above the size limit); a folder is listed only when the scan

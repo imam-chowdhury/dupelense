@@ -1,0 +1,49 @@
+# dir=bench/audio-bench similar=false io_threads=4 (auto would be 4) rotational=Some(false)
+first_scan	run=1	2.950s	files=300	exact_groups=0	similar_groups=80	bytes_read=43646976	hashed_fresh=222	unreadable=0	docs_read=0	audio_read=300
+  phase Enumerate	0.001s
+  phase Reconcile	0.005s
+  phase Identify	0.021s
+  phase PartialHash	0.007s
+  phase FullHash	0.001s
+  phase Verify	0.105s
+  phase Audio	2.804s
+  phase Match	0.005s
+  phase Finalize	0.000s
+cached_rescan	run=1	0.386s	files=300	exact_groups=0	similar_groups=80	bytes_read=0	hashed_fresh=0	unreadable=0	docs_read=0	audio_read=0
+  phase Enumerate	0.011s
+  phase Reconcile	0.002s
+  phase Identify	0.002s
+  phase PartialHash	0.013s
+  phase FullHash	0.001s
+  phase Verify	0.003s
+  phase Audio	0.343s
+  phase Match	0.005s
+  phase Finalize	0.000s
+first_scan	run=2	9.495s	files=300	exact_groups=0	similar_groups=80	bytes_read=43646976	hashed_fresh=222	unreadable=0	docs_read=0	audio_read=300
+  phase Enumerate	0.001s
+  phase Reconcile	0.004s
+  phase Identify	0.038s
+  phase PartialHash	0.012s
+  phase FullHash	0.001s
+  phase Verify	0.348s
+  phase Audio	9.083s
+  phase Match	0.005s
+  phase Finalize	0.000s
+cached_rescan	run=2	0.370s	files=300	exact_groups=0	similar_groups=80	bytes_read=0	hashed_fresh=0	unreadable=0	docs_read=0	audio_read=0
+  phase Enumerate	0.013s
+  phase Reconcile	0.002s
+  phase Identify	0.002s
+  phase PartialHash	0.013s
+  phase FullHash	0.001s
+  phase Verify	0.003s
+  phase Audio	0.326s
+  phase Match	0.005s
+  phase Finalize	0.000s
+
+# Notes (added after repeating the measurement)
+# 300 tracks = 80 families of 3 (MP3 128 kbit/s 44.1 kHz, MP3 64 kbit/s 22.05 kHz mono, AAC/M4A 96 kbit/s 48 kHz, 1.3x louder) + 60 unrelated songs,
+# each 60 s, made by tools/gen-audio-bench.py 80 60 60. Result in every run: 80 similar groups = the 80 planted families, nothing else grouped.
+# Same machine (i7-12700K, SSD, 10 decoding threads). First scan: 2.2-2.9 s when the CPU is cool (fresh process after an idle minute),
+# 7.7-9.2 s when started right after another heavy run. The effect did not depend on the program (different allocator: same; 1 vs 2 runs in one
+# process: same; fewer threads: slower but the same plateau), cached rescan 0.35-0.39 s in both states, and the speed came back after
+# 100 s of idle, so the slow figures are the CPU running at its sustained power limit. Both are reported in docs/performance-report.md.

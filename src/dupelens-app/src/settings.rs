@@ -1,5 +1,5 @@
 use dupelens_core::kinds::{self, Category};
-use dupelens_core::{default_excluded, ScanConfig, SimilarityConfig};
+use dupelens_core::{default_excluded, AudioSimilarityConfig, DocSimilarityConfig, ScanConfig, SimilarityConfig};
 use serde::{Deserialize, Serialize};
 use std::path::PathBuf;
 
@@ -27,6 +27,14 @@ pub struct AppSettings {
     /// 0 no minimum, 1 ignore files under 10 KB, 2 under 100 KB, 3 under 1 MB
     pub min_size_mode: i32,
     pub similar_on: bool,
+    /// Also group documents that have (almost) the same words.
+    pub docs_similar_on: bool,
+    /// 0 very close (90%+), 1 close (75%+), 2 loose (55%+)
+    pub docs_strictness: i32,
+    /// Also group tracks that are the same recording.
+    pub audio_similar_on: bool,
+    /// 0 very close (90%+), 1 close (75%+), 2 loose (50%+)
+    pub audio_strictness: i32,
     pub strictness: u32,
     pub full_verify: bool,
     pub follow_links: bool,
@@ -54,6 +62,10 @@ impl Default for AppSettings {
             extra_types: vec![],
             min_size_mode: 0,
             similar_on: false,
+            docs_similar_on: false,
+            docs_strictness: 1,
+            audio_similar_on: false,
+            audio_strictness: 1,
             strictness: 6,
             full_verify: false,
             follow_links: false,
@@ -104,6 +116,9 @@ impl AppSettings {
             io_threads: io,
             verify_bytes: self.verify_bytes,
             full_verify: self.full_verify,
+            doc_similarity: self.docs_similar_on.then(|| DocSimilarityConfig { min_percent: match self.docs_strictness { 0 => 90, 2 => 55, _ => 75 } }),
+            audio_similarity: self.audio_similar_on.then(|| AudioSimilarityConfig { min_percent: match self.audio_strictness { 0 => 90, 2 => 50, _ => 75 } }),
+            text_helper: std::env::current_exe().ok(),
             similarity: self.similar_on.then(|| SimilarityConfig { threshold: self.strictness, rotation_invariant: true }),
             ..Default::default()
         }
