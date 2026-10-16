@@ -19,10 +19,12 @@
 * **Video matching** compares twelve pictures at fixed points of each video. It recognises re-encodes, other resolutions, qualities,
   codecs and containers, brightness changes and semi-transparent watermarks. It does not recognise (reliably): a trimmed, extended or re-edited version (the lengths
   must agree within 2 %), a version with different black bars or a crop, a mirrored or rotated copy, a version with a strong opaque logo
-  or subtitles over smooth, low-contrast scenes (a missed copy was chosen over the risk of a wrong match, D-030), or videos that mostly show the same
-  picture (a slide, a talking head in front of a wall - two different recordings of the same room can look alike, so such videos are
-  held to a stricter limit). About a second of work per video (30-second 720p clips: 7 videos a second on a 12-core PC; long 4K films take
-  longer). Videos with no usable length in the header, under 4 seconds long, or damaged are counted and skipped.
+  or subtitles over smooth, low-contrast scenes (a missed copy was chosen over the risk of a wrong match, D-030), or a copy of a video that hardly moves when its length differs by more than 0.3 s.
+  Two recordings of the same room (a talking head, a lecture) look alike in every frame; DupeLens tells them apart by how they move
+  (D-032). Videos that hardly move (a still picture with music, a slide) cannot be told apart by their pictures: they are grouped only
+  when every picture is practically identical and the lengths agree to 0.3 s, so two different songs over the same cover picture and of
+  exactly the same length would be grouped - compare (and listen) before removing. About a second of work per video (30-second 720p
+  clips: 6 videos a second on a 12-core PC; long 4K films take longer). Videos with no usable length in the header, under 4 seconds long, or damaged are counted and skipped.
 * **Audio matching** reads MP3, FLAC, M4A/AAC, OGG Vorbis, WAV and AIFF. WMA, APE and Opus files cannot be decoded by the built-in reader:
   they are counted, never matched (exact copies still are). Only the first 90 seconds are compared and tracks must have about the same
   length (within 6 %), so a song with a long silence added or a different edit is not grouped; remixes, live versions and covers are

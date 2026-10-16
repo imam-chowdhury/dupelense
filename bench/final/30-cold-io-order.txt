@@ -1,0 +1,29 @@
+﻿21600 files from D:\dl-bench1 in 18 slices of 1200 (every condition reads its own, never-read slice; the drive cache cannot help)
+round 1 slice  0  walk order         1 reader(s):  19.36 s      62 files/s
+round 1 slice  1  walk order         4 reader(s):  14.88 s      81 files/s
+round 1 slice  2  walk order        16 reader(s):  10.71 s     112 files/s
+round 1 slice  3  physical order     1 reader(s):   8.81 s     136 files/s
+round 1 slice  4  physical order     4 reader(s):   5.96 s     201 files/s
+round 1 slice  5  physical order    16 reader(s):   5.34 s     225 files/s
+round 1 slice  6  file-number order  1 reader(s):  16.23 s      74 files/s
+round 1 slice  7  file-number order  4 reader(s):  11.84 s     101 files/s
+round 1 slice  8  file-number order 16 reader(s):   9.09 s     132 files/s
+round 2 slice 17  walk order         1 reader(s):  20.43 s      59 files/s
+round 2 slice 16  walk order         4 reader(s):  15.57 s      77 files/s
+round 2 slice 15  walk order        16 reader(s):  10.76 s     111 files/s
+round 2 slice 14  physical order     1 reader(s):   8.65 s     139 files/s
+round 2 slice 13  physical order     4 reader(s):   9.35 s     128 files/s
+round 2 slice 12  physical order    16 reader(s):   5.65 s     212 files/s
+round 2 slice 11  file-number order  1 reader(s):  17.17 s      70 files/s
+round 2 slice 10  file-number order  4 reader(s):  13.12 s      91 files/s
+round 2 slice  9  file-number order 16 reader(s):   8.82 s     136 files/s
+--- average files/second over 2 round(s) ---
+walk order         1 reader(s):     60 files/s
+walk order         4 reader(s):     79 files/s
+walk order        16 reader(s):    112 files/s
+physical order     1 reader(s):    137 files/s
+physical order     4 reader(s):    165 files/s
+physical order    16 reader(s):    218 files/s
+file-number order  1 reader(s):     72 files/s
+file-number order  4 reader(s):     96 files/s
+file-number order 16 reader(s):    134 files/s

@@ -15,7 +15,7 @@ use std::path::{Path, PathBuf};
 
 /// v1: initial. v2: composite indexes replace idx_files_seen (SQLite picked the unselective single-column
 /// index and scanned the whole table per lookup; measured 5.5 s of the 10k-file partial-hash phase).
-pub const SCHEMA_VERSION: i64 = 8;
+pub const SCHEMA_VERSION: i64 = 9;
 
 #[derive(Clone, Debug)]
 pub struct FileRow {
@@ -33,6 +33,10 @@ pub struct FileRow {
     pub selected: bool,
     /// First cluster on the volume (0 = unknown); only filled in when the scan reads in physical order.
     pub lcn: i64,
+    /// Files with the same proof number were compared byte for byte and found identical (cleared whenever the file changes).
+    pub vfy_group: Option<i64>,
+    /// The scan in which this file was last compared byte for byte.
+    pub vfy_gen: Option<i64>,
 }
 
 impl FileRow {
@@ -86,9 +90,12 @@ pub struct ImageInfo {
 
 pub struct Store {
     conn: Connection,
+    /// Unchanged files seen by the running enumeration; marked in one statement by `flush_seen` (one UPDATE per file rewrote three
+    /// indexes for every file of every rescan).
+    pending_seen: std::cell::RefCell<Vec<i64>>,
 }
 
-const SELECT_ROW: &str = "id, path, size, mtime_ns, file_key, nlink, quick_hash, quick_is_full, full_hash, width, height, selected, lcn";
+const SELECT_ROW: &str = "id, path, size, mtime_ns, file_key, nlink, quick_hash, quick_is_full, full_hash, width, height, selected, lcn, vfy_group, vfy_gen";
 
 fn blob32(v: Option<Vec<u8>>) -> Option<Hash32> {
     v.and_then(|b| b.try_into().ok())
@@ -109,6 +116,8 @@ fn map_row(r: &Row) -> rusqlite::Result<FileRow> {
         height: r.get::<_, Option<i64>>(10)?.map(|n| n as u32),
         selected: r.get::<_, i64>(11)? != 0,
         lcn: r.get(12)?,
+        vfy_group: r.get(13)?,
+        vfy_gen: r.get(14)?,
     })
 }
 
@@ -242,7 +251,15 @@ impl Store {
                  PRAGMA user_version=8;",
             )?;
         }
-        let st = Store { conn };
+        if v < 9 {
+            // v9: proofs of byte-for-byte identity, so that a rescan does not read unchanged duplicates again
+            conn.execute_batch(
+                "ALTER TABLE files ADD COLUMN vfy_group INTEGER;
+                 ALTER TABLE files ADD COLUMN vfy_gen INTEGER;
+                 PRAGMA user_version=9;",
+            )?;
+        }
+        let st = Store { conn, pending_seen: Default::default() };
         let have_vid: Option<String> = st.conn.query_row("SELECT value FROM meta WHERE key='vid_analysis_version'", [], |r| r.get(0)).optional()?;
         if have_vid.as_deref() != Some(crate::video::ANALYSIS_VERSION) {
             st.conn.execute("UPDATE files SET vid_state=0,vid_dur=NULL,vid_fp=NULL", [])?;
@@ -306,32 +323,61 @@ impl Store {
     pub fn upsert_walked(&self, f: &WalkedFile, gen: i64) -> Result<Change> {
         let key = path_key(&f.path);
         let path = f.path.to_string_lossy().to_string();
-        let existing: Option<(i64, i64, i64)> = self
+        let existing: Option<(i64, i64, i64, Option<String>, String, i64)> = self
             .conn
-            .prepare_cached("SELECT id,size,mtime_ns FROM files WHERE path_key=?1")?
-            .query_row(params![key], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))
+            .prepare_cached("SELECT id,size,mtime_ns,file_key,path,kind FROM files WHERE path_key=?1")?
+            .query_row(params![key], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?, r.get(5)?)))
             .optional()?;
+        // the listing tells which physical file is behind the name: another one there (same size and time, copied in place) is a change
+        let replaced = |old: &Option<String>| matches!((old, &f.file_key), (Some(o), Some(n)) if o != n);
         match existing {
             None => {
                 self.conn
-                    .prepare_cached("INSERT INTO files(path,path_key,size,mtime_ns,first_gen,seen_gen,kind) VALUES(?1,?2,?3,?4,?5,?5,?6)")?
-                    .execute(params![path, key, f.size as i64, f.mtime_ns, gen, f.kind as i64])?;
+                    .prepare_cached("INSERT INTO files(path,path_key,size,mtime_ns,first_gen,seen_gen,kind,file_key) VALUES(?1,?2,?3,?4,?5,?5,?6,?7)")?
+                    .execute(params![path, key, f.size as i64, f.mtime_ns, gen, f.kind as i64, f.file_key])?;
                 Ok(Change::Added)
             }
-            Some((id, size, mtime)) if size == f.size as i64 && mtime == f.mtime_ns => {
-                self.conn.prepare_cached("UPDATE files SET path=?1, seen_gen=?2, kind=?4 WHERE id=?3")?.execute(params![path, gen, id, f.kind as i64])?;
+            Some((id, size, mtime, old_key, old_path, old_kind)) if size == f.size as i64 && mtime == f.mtime_ns && !replaced(&old_key) => {
+                // file_key is indexed: writing it (even unchanged) would update the index for every file of every rescan
+                if old_path == path && old_kind == f.kind as i64 && !(old_key.is_none() && f.file_key.is_some()) {
+                    self.pending_seen.borrow_mut().push(id);
+                } else if old_key.is_none() && f.file_key.is_some() {
+                    self.conn
+                        .prepare_cached("UPDATE files SET path=?1, seen_gen=?2, kind=?4, file_key=?5 WHERE id=?3")?
+                        .execute(params![path, gen, id, f.kind as i64, f.file_key])?;
+                } else {
+                    self.conn.prepare_cached("UPDATE files SET path=?1, seen_gen=?2, kind=?4 WHERE id=?3")?.execute(params![path, gen, id, f.kind as i64])?;
+                }
                 Ok(Change::Unchanged)
             }
             Some((id, ..)) => {
                 self.conn
                     .prepare_cached(
-                        "UPDATE files SET path=?1,size=?2,mtime_ns=?3,seen_gen=?4,file_key=NULL,nlink=NULL,quick_hash=NULL,quick_is_full=0,
-                         full_hash=NULL,hash_gen=NULL,width=NULL,height=NULL,dhash=NULL,ahash=NULL,sig=NULL,decode_error=NULL,kind=?6,lcn=0,doc_state=0,doc_words=NULL,doc_sig=NULL,doc_hash=NULL,aud_state=0,aud_dur=NULL,aud_fp=NULL WHERE id=?5",
+                        "UPDATE files SET path=?1,size=?2,mtime_ns=?3,seen_gen=?4,file_key=?7,nlink=NULL,quick_hash=NULL,quick_is_full=0,
+                         full_hash=NULL,hash_gen=NULL,width=NULL,height=NULL,dhash=NULL,ahash=NULL,sig=NULL,decode_error=NULL,kind=?6,lcn=0,doc_state=0,doc_words=NULL,doc_sig=NULL,doc_hash=NULL,aud_state=0,aud_dur=NULL,aud_fp=NULL,vid_state=0,vid_dur=NULL,vid_fp=NULL,vfy_group=NULL,vfy_gen=NULL WHERE id=?5",
                     )?
-                    .execute(params![path, f.size as i64, f.mtime_ns, gen, id, f.kind as i64])?;
+                    .execute(params![path, f.size as i64, f.mtime_ns, gen, id, f.kind as i64, f.file_key])?;
                 Ok(Change::Changed)
             }
         }
+    }
+
+    /// Marks the unchanged files of this enumeration as seen, all at once.
+    pub fn flush_seen(&self, gen: i64) -> Result<()> {
+        let ids = std::mem::take(&mut *self.pending_seen.borrow_mut());
+        if ids.is_empty() {
+            return Ok(());
+        }
+        self.conn.execute_batch("CREATE TEMP TABLE IF NOT EXISTS seen_ids(id INTEGER PRIMARY KEY); DELETE FROM seen_ids;")?;
+        {
+            let mut st = self.conn.prepare_cached("INSERT OR IGNORE INTO seen_ids(id) VALUES(?1)")?;
+            for id in &ids {
+                st.execute(params![id])?;
+            }
+        }
+        self.conn.execute("UPDATE files SET seen_gen=?1 WHERE id IN (SELECT id FROM seen_ids)", params![gen])?;
+        self.conn.execute_batch("DELETE FROM seen_ids;")?;
+        Ok(())
     }
 
     /// After a COMPLETE enumeration: transfer cache across proven renames, drop rows no longer present
@@ -368,8 +414,11 @@ impl Store {
             let mut used = vec![false; missing.len()];
             for a in added {
                 if let Some(cands) = by_sig.get(&(a.size, a.mtime_ns)) {
-                    if let Ok(ident) = crate::identity::query_identity(&a.path) {
-                        let key = ident.key();
+                    let ident = match &a.file_key {
+                        Some(k) => Ok((k.clone(), None)),
+                        None => crate::identity::query_identity(&a.path).map(|i| (i.key(), Some(i.nlink))),
+                    };
+                    if let Ok((key, nlink)) = ident {
                         if let Some(&mi) = cands.iter().find(|&&i| !used[i] && missing[i].file_key.as_deref() == Some(&key)) {
                             used[mi] = true;
                             let m = &missing[mi];
@@ -378,9 +427,15 @@ impl Store {
                                    quick_hash=(SELECT quick_hash FROM files WHERE id=?3), quick_is_full=(SELECT quick_is_full FROM files WHERE id=?3),
                                    full_hash=(SELECT full_hash FROM files WHERE id=?3), hash_gen=(SELECT hash_gen FROM files WHERE id=?3),
                                    width=(SELECT width FROM files WHERE id=?3), height=(SELECT height FROM files WHERE id=?3),
-                                   dhash=(SELECT dhash FROM files WHERE id=?3), ahash=(SELECT ahash FROM files WHERE id=?3), sig=(SELECT sig FROM files WHERE id=?3)
+                                   dhash=(SELECT dhash FROM files WHERE id=?3), ahash=(SELECT ahash FROM files WHERE id=?3), sig=(SELECT sig FROM files WHERE id=?3),
+                                   decode_error=(SELECT decode_error FROM files WHERE id=?3),
+                                   doc_state=(SELECT doc_state FROM files WHERE id=?3), doc_words=(SELECT doc_words FROM files WHERE id=?3),
+                                   doc_sig=(SELECT doc_sig FROM files WHERE id=?3), doc_hash=(SELECT doc_hash FROM files WHERE id=?3),
+                                   aud_state=(SELECT aud_state FROM files WHERE id=?3), aud_dur=(SELECT aud_dur FROM files WHERE id=?3), aud_fp=(SELECT aud_fp FROM files WHERE id=?3),
+                                   vid_state=(SELECT vid_state FROM files WHERE id=?3), vid_dur=(SELECT vid_dur FROM files WHERE id=?3), vid_fp=(SELECT vid_fp FROM files WHERE id=?3),
+                                   vfy_group=(SELECT vfy_group FROM files WHERE id=?3), vfy_gen=(SELECT vfy_gen FROM files WHERE id=?3)
                                  WHERE id=?4",
-                                params![key, ident.nlink, m.id, a.id],
+                                params![key, nlink, m.id, a.id],
                             )?;
                             rec.renamed += 1;
                         }
@@ -398,7 +453,7 @@ impl Store {
     pub fn clear_hashes(&self, gen: i64) -> Result<()> {
         self.conn.execute(
             "UPDATE files SET quick_hash=NULL,quick_is_full=0,full_hash=NULL,hash_gen=NULL,file_key=NULL,nlink=NULL,
-             width=NULL,height=NULL,dhash=NULL,ahash=NULL,sig=NULL,decode_error=NULL,doc_state=0,doc_words=NULL,doc_sig=NULL,doc_hash=NULL,aud_state=0,aud_dur=NULL,aud_fp=NULL WHERE seen_gen=?1",
+             width=NULL,height=NULL,dhash=NULL,ahash=NULL,sig=NULL,decode_error=NULL,doc_state=0,doc_words=NULL,doc_sig=NULL,doc_hash=NULL,aud_state=0,aud_dur=NULL,aud_fp=NULL,vid_state=0,vid_dur=NULL,vid_fp=NULL,vfy_group=NULL,vfy_gen=NULL WHERE seen_gen=?1",
             params![gen],
         )?;
         Ok(())
@@ -415,14 +470,15 @@ impl Store {
     }
 
     /// Rows whose size is shared with at least one other path and whose identity is unknown.
-    pub fn rows_needing_identity(&self, gen: i64, after: i64, limit: usize) -> Result<Vec<FileRow>> {
-        self.rows(
-            &format!(
-                "SELECT {SELECT_ROW} FROM files WHERE seen_gen=?1 AND id>?2 AND file_key IS NULL AND size IN
-                 (SELECT size FROM files WHERE seen_gen=?1 GROUP BY size HAVING COUNT(*)>1) ORDER BY id LIMIT ?3"
-            ),
-            params![gen, after, limit as i64],
-        )
+    /// Same-size candidates whose identity is unknown, or (`want_lcn`) whose place on the disk is unknown, in NTFS file-number order:
+    /// the file records then come off the disk in the order they are stored in the master file table, not at random.
+    pub fn identity_order(&self, gen: i64, want_lcn: bool) -> Result<Vec<i64>> {
+        let mut st = self.conn.prepare(
+            "SELECT id FROM files WHERE seen_gen=?1 AND (file_key IS NULL OR (?2 AND lcn=0)) AND size IN
+             (SELECT size FROM files WHERE seen_gen=?1 GROUP BY size HAVING COUNT(*)>1) ORDER BY file_key, id",
+        )?;
+        let v = st.query_map(params![gen, want_lcn], |r| r.get::<_, i64>(0))?.filter_map(|x| x.ok()).collect();
+        Ok(v)
     }
 
     /// Record identity; if a previously known identity differs the file was replaced -> drop cached hashes.
@@ -431,19 +487,19 @@ impl Store {
         let replaced = old.as_deref().map(|o| o != key).unwrap_or(false);
         if replaced {
             self.conn.execute(
-                "UPDATE files SET quick_hash=NULL,quick_is_full=0,full_hash=NULL,hash_gen=NULL,width=NULL,height=NULL,dhash=NULL,ahash=NULL,sig=NULL WHERE id=?1",
+                "UPDATE files SET quick_hash=NULL,quick_is_full=0,full_hash=NULL,hash_gen=NULL,width=NULL,height=NULL,dhash=NULL,ahash=NULL,sig=NULL,vfy_group=NULL,vfy_gen=NULL WHERE id=?1",
                 params![id],
             )?;
         }
-        self.conn.execute("UPDATE files SET file_key=?1,nlink=?2,lcn=?4 WHERE id=?3", params![key, nlink, id, lcn])?;
+        self.conn.execute("UPDATE files SET file_key=?1,nlink=?2,lcn=?4 WHERE id=?3", params![key, nlink, id, if lcn == 0 { -1 } else { lcn }])?;
         Ok(replaced)
     }
 
-    pub fn identity_workload(&self, gen: i64) -> Result<(u64, u64)> {
+    pub fn identity_workload(&self, gen: i64, want_lcn: bool) -> Result<(u64, u64)> {
         let (n, b): (i64, Option<i64>) = self.conn.query_row(
-            "SELECT COUNT(*), SUM(size) FROM files WHERE seen_gen=?1 AND file_key IS NULL AND size IN
+            "SELECT COUNT(*), SUM(size) FROM files WHERE seen_gen=?1 AND (file_key IS NULL OR (?2 AND lcn=0)) AND size IN
              (SELECT size FROM files WHERE seen_gen=?1 GROUP BY size HAVING COUNT(*)>1)",
-            params![gen],
+            params![gen, want_lcn],
             |r| Ok((r.get(0)?, r.get(1)?)),
         )?;
         Ok((n as u64, b.unwrap_or(0) as u64))
@@ -511,9 +567,9 @@ impl Store {
         if let Some(k) = &row.file_key {
             self.conn
                 .prepare_cached(
-                    "UPDATE files SET quick_hash=?1, quick_is_full=?2, full_hash=COALESCE(?3, full_hash), hash_gen=?4 WHERE file_key=?5 AND size=?6 AND seen_gen=?4",
+                    "UPDATE files SET quick_hash=?1, quick_is_full=?2, full_hash=COALESCE(?3, full_hash), hash_gen=?4 WHERE file_key=?5 AND size=?6 AND mtime_ns=?7 AND seen_gen=?4",
                 )?
-                .execute(params![&hash[..], is_full as i64, fh, gen, k, row.size as i64])?;
+                .execute(params![&hash[..], is_full as i64, fh, gen, k, row.size as i64, row.mtime_ns])?;
         } else {
             self.conn
                 .prepare_cached("UPDATE files SET quick_hash=?1, quick_is_full=?2, full_hash=COALESCE(?3, full_hash), hash_gen=?4 WHERE id=?5 AND seen_gen=?4")?
@@ -547,8 +603,8 @@ impl Store {
     pub fn set_full(&self, row: &FileRow, gen: i64, hash: &Hash32) -> Result<()> {
         if let Some(k) = &row.file_key {
             self.conn
-                .prepare_cached("UPDATE files SET full_hash=?1, hash_gen=?2 WHERE file_key=?3 AND size=?4 AND seen_gen=?2")?
-                .execute(params![&hash[..], gen, k, row.size as i64])?;
+                .prepare_cached("UPDATE files SET full_hash=?1, hash_gen=?2 WHERE file_key=?3 AND size=?4 AND mtime_ns=?5 AND seen_gen=?2")?
+                .execute(params![&hash[..], gen, k, row.size as i64, row.mtime_ns])?;
         } else {
             self.conn.prepare_cached("UPDATE files SET full_hash=?1, hash_gen=?2 WHERE id=?3")?.execute(params![&hash[..], gen, row.id])?;
         }
@@ -556,7 +612,34 @@ impl Store {
     }
 
     pub fn invalidate_hashes(&self, id: i64) -> Result<()> {
-        self.conn.execute("UPDATE files SET quick_hash=NULL,quick_is_full=0,full_hash=NULL,hash_gen=NULL WHERE id=?1", params![id])?;
+        self.conn.execute("UPDATE files SET quick_hash=NULL,quick_is_full=0,full_hash=NULL,hash_gen=NULL,vfy_group=NULL,vfy_gen=NULL WHERE id=?1", params![id])?;
+        Ok(())
+    }
+
+    /// Groups of large same-size files with the same quick fingerprint, none of them fully hashed yet, small enough to be read side
+    /// by side: (lowest disk position, size, quick fingerprint).
+    pub fn lockstep_groups(&self, gen: i64, max: usize) -> Result<Vec<(i64, u64, Hash32)>> {
+        let mut st = self.conn.prepare(&format!(
+            "SELECT MIN(lcn), size, quick_hash FROM files WHERE seen_gen=?1 AND quick_hash IS NOT NULL AND quick_is_full=0
+             GROUP BY size, quick_hash HAVING COUNT(DISTINCT {PHYS}) BETWEEN 2 AND ?2 AND COUNT(full_hash)=0"
+        ))?;
+        let v = st
+            .query_map(params![gen, max as i64], |r| Ok((r.get::<_, i64>(0)?, r.get::<_, i64>(1)? as u64, blob32(r.get(2)?))))?
+            .filter_map(|x| x.ok().and_then(|(l, s, h)| h.map(|h| (l, s, h))))
+            .collect();
+        Ok(v)
+    }
+
+    pub fn quick_group_rows(&self, gen: i64, size: u64, quick: &Hash32) -> Result<Vec<FileRow>> {
+        self.rows(
+            &format!("SELECT {SELECT_ROW} FROM files WHERE seen_gen=?1 AND size=?2 AND quick_hash=?3 ORDER BY id"),
+            params![gen, size as i64, &quick[..]],
+        )
+    }
+
+    /// Record that this file was found byte-for-byte identical to the other files with the same proof number.
+    pub fn set_proof(&self, id: i64, group: i64, gen: i64) -> Result<()> {
+        self.conn.prepare_cached("UPDATE files SET vfy_group=?2, vfy_gen=?3 WHERE id=?1")?.execute(params![id, group, gen])?;
         Ok(())
     }
 

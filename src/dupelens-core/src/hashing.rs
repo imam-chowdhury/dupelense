@@ -88,3 +88,82 @@ pub fn files_identical(a: &Path, b: &Path, ba: &mut [u8], bb: &mut [u8], cancel:
         }
     }
 }
+
+/// Most files read together by `lockstep`.
+pub const LOCKSTEP_MAX: usize = 16;
+/// Memory for one `lockstep` run, shared by its files.
+const LOCKSTEP_MEMORY: usize = 4 << 20;
+
+/// What reading a group of same-size files together found.
+pub struct Lockstep {
+    /// Full-content hash of every file that could be read to the end (None: see `failed`).
+    pub hashes: Vec<Option<Hash32>>,
+    /// Sets (indexes into the input, at least two each) whose files are byte-for-byte identical.
+    pub identical: Vec<Vec<usize>>,
+    pub failed: Vec<(usize, String)>,
+    pub bytes: u64,
+}
+
+/// Reads files of the same `size` side by side, chunk by chunk: every file is hashed and, at the same time, compared with the others,
+/// so files that stay equal to the end are PROVEN identical with one read each (hashing first and comparing afterwards reads every
+/// duplicate twice). A file that differs from all the others is still read to the end, so that its hash can be kept.
+pub fn lockstep(paths: &[&Path], size: u64, cancel: &CancelToken) -> Result<Lockstep> {
+    let n = paths.len();
+    let chunk = (LOCKSTEP_MEMORY / n.max(1)).clamp(64 * 1024, BUF_SIZE);
+    let mut failed: Vec<(usize, String)> = vec![];
+    let mut files: Vec<Option<std::fs::File>> = paths
+        .iter()
+        .enumerate()
+        .map(|(i, p)| match open_for_read(p) {
+            Ok(f) => Some(f),
+            Err(e) => {
+                failed.push((i, format!("cannot read: {e}")));
+                None
+            }
+        })
+        .collect();
+    let mut hashers: Vec<blake3::Hasher> = (0..n).map(|_| blake3::Hasher::new()).collect();
+    let mut bufs: Vec<Vec<u8>> = (0..n).map(|_| vec![0u8; chunk]).collect();
+    let mut sets: Vec<Vec<usize>> = vec![(0..n).filter(|&i| files[i].is_some()).collect()];
+    let (mut done, mut bytes) = (0u64, 0u64);
+    while done < size {
+        cancel.check()?;
+        let want = chunk.min((size - done) as usize);
+        for i in 0..n {
+            let Some(f) = files[i].as_mut() else { continue };
+            match read_full(f, &mut bufs[i][..want], paths[i]) {
+                Ok(k) if k == want => {
+                    hashers[i].update(&bufs[i][..want]);
+                    bytes += k as u64;
+                }
+                Ok(_) => {
+                    failed.push((i, "Changed while it was being read; skipped".into()));
+                    files[i] = None;
+                }
+                Err(e) => {
+                    failed.push((i, e.to_string()));
+                    files[i] = None;
+                }
+            }
+        }
+        let mut next: Vec<Vec<usize>> = vec![];
+        for set in sets {
+            let set: Vec<usize> = set.into_iter().filter(|&i| files[i].is_some()).collect();
+            if set.len() < 2 {
+                continue;
+            }
+            let mut parts: Vec<Vec<usize>> = vec![];
+            for i in set {
+                match parts.iter_mut().find(|p| bufs[p[0]][..want] == bufs[i][..want]) {
+                    Some(p) => p.push(i),
+                    None => parts.push(vec![i]),
+                }
+            }
+            next.extend(parts.into_iter().filter(|p| p.len() > 1));
+        }
+        sets = next;
+        done += want as u64;
+    }
+    let hashes = (0..n).map(|i| files[i].is_some().then(|| *hashers[i].finalize().as_bytes())).collect();
+    Ok(Lockstep { hashes, identical: sets, failed, bytes })
+}

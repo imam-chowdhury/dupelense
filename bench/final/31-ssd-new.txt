@@ -1,0 +1,81 @@
+﻿# dir=bench\data\ssd-10k similar=false io_threads=4 (auto would be 4) rotational=Some(false)
+first_scan	run=1	0.801s	files=10000	exact_groups=1260	similar_groups=0	bytes_read=568963539	hashed_fresh=5678	unreadable=0	docs_read=0	audio_read=0	video_read=0
+  phase Enumerate	0.127s
+  phase Reconcile	0.007s
+  phase Identify	0.080s
+  phase PartialHash	0.358s
+  phase FullHash	0.080s
+  phase Verify	0.145s
+  phase Finalize	0.000s
+cached_rescan	run=1	0.206s	files=10000	exact_groups=1260	similar_groups=0	bytes_read=0	hashed_fresh=0	unreadable=0	docs_read=0	audio_read=0	video_read=0
+  phase Enumerate	0.124s
+  phase Reconcile	0.008s
+  phase Identify	0.014s
+  phase PartialHash	0.006s
+  phase FullHash	0.046s
+  phase Verify	0.003s
+  phase Finalize	0.000s
+first_scan	run=2	0.802s	files=10000	exact_groups=1260	similar_groups=0	bytes_read=568963539	hashed_fresh=5678	unreadable=0	docs_read=0	audio_read=0	video_read=0
+  phase Enumerate	0.123s
+  phase Reconcile	0.007s
+  phase Identify	0.080s
+  phase PartialHash	0.343s
+  phase FullHash	0.080s
+  phase Verify	0.166s
+  phase Finalize	0.000s
+cached_rescan	run=2	0.207s	files=10000	exact_groups=1260	similar_groups=0	bytes_read=0	hashed_fresh=0	unreadable=0	docs_read=0	audio_read=0	video_read=0
+  phase Enumerate	0.125s
+  phase Reconcile	0.008s
+  phase Identify	0.015s
+  phase PartialHash	0.006s
+  phase FullHash	0.045s
+  phase Verify	0.004s
+  phase Finalize	0.000s
+first_scan	run=3	0.833s	files=10000	exact_groups=1260	similar_groups=0	bytes_read=568963539	hashed_fresh=5678	unreadable=0	docs_read=0	audio_read=0	video_read=0
+  phase Enumerate	0.116s
+  phase Reconcile	0.007s
+  phase Identify	0.080s
+  phase PartialHash	0.366s
+  phase FullHash	0.080s
+  phase Verify	0.182s
+  phase Finalize	0.000s
+cached_rescan	run=3	0.205s	files=10000	exact_groups=1260	similar_groups=0	bytes_read=0	hashed_fresh=0	unreadable=0	docs_read=0	audio_read=0	video_read=0
+  phase Enumerate	0.123s
+  phase Reconcile	0.008s
+  phase Identify	0.015s
+  phase PartialHash	0.006s
+  phase FullHash	0.045s
+  phase Verify	0.004s
+  phase Finalize	0.000s
+first_scan	run=4	0.853s	files=10000	exact_groups=1260	similar_groups=0	bytes_read=568963539	hashed_fresh=5678	unreadable=0	docs_read=0	audio_read=0	video_read=0
+  phase Enumerate	0.114s
+  phase Reconcile	0.007s
+  phase Identify	0.080s
+  phase PartialHash	0.400s
+  phase FullHash	0.080s
+  phase Verify	0.170s
+  phase Finalize	0.000s
+cached_rescan	run=4	0.209s	files=10000	exact_groups=1260	similar_groups=0	bytes_read=0	hashed_fresh=0	unreadable=0	docs_read=0	audio_read=0	video_read=0
+  phase Enumerate	0.122s
+  phase Reconcile	0.009s
+  phase Identify	0.015s
+  phase PartialHash	0.006s
+  phase FullHash	0.048s
+  phase Verify	0.003s
+  phase Finalize	0.000s
+first_scan	run=5	0.869s	files=10000	exact_groups=1260	similar_groups=0	bytes_read=568963539	hashed_fresh=5678	unreadable=0	docs_read=0	audio_read=0	video_read=0
+  phase Enumerate	0.118s
+  phase Reconcile	0.007s
+  phase Identify	0.080s
+  phase PartialHash	0.391s
+  phase FullHash	0.080s
+  phase Verify	0.190s
+  phase Finalize	0.000s
+cached_rescan	run=5	0.230s	files=10000	exact_groups=1260	similar_groups=0	bytes_read=0	hashed_fresh=0	unreadable=0	docs_read=0	audio_read=0	video_read=0
+  phase Enumerate	0.133s
+  phase Reconcile	0.008s
+  phase Identify	0.016s
+  phase PartialHash	0.006s
+  phase FullHash	0.058s
+  phase Verify	0.004s
+  phase Finalize	0.000s

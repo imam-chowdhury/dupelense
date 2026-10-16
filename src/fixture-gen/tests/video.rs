@@ -1,4 +1,4 @@
-//! The same video in real codecs (H.264 at two sizes and qualities, HEVC, VP9, MPEG-4, a brightness change, a logo in a corner, a
+﻿//! The same video in real codecs (H.264 at two sizes and qualities, HEVC, VP9, MPEG-4, a brightness change, a logo in a corner, a
 //! container change) is recognised; other videos of the same length are not. The videos are made on the fly with FFmpeg's test sources,
 //! so the tests are skipped when FFmpeg is not installed.
 
@@ -140,6 +140,30 @@ fn rescans_are_free_and_missing_ffmpeg_is_reported() {
     c.video_similarity = None;
     let none = run_scan(&Store::open_in_memory().unwrap(), &c, &CancelToken::new(), None).unwrap();
     assert!(none.similar_groups.is_empty() && none.issues.is_empty());
+}
+
+#[test]
+fn a_video_replaced_by_another_video_is_looked_at_again() {
+    let Some(ff) = video::locate_ffmpeg() else {
+        return;
+    };
+    let (td, root) = world(&ff);
+    let store = Store::open_in_memory().unwrap();
+    let first = run_scan(&store, &cfg(&root, &ff, 75), &CancelToken::new(), None).unwrap();
+    assert!(names(&first).iter().any(|g| g.contains("holiday_logo.mp4")));
+    // the file keeps its name but now holds a re-encode of the concert (other bytes, other length of file)
+    let other = td.path().join("concert_again.mp4");
+    ffmpeg_make(&ff, &other, &root.join("concert.mp4").to_string_lossy(), "", &["-c:v", "libx264", "-preset", "veryfast", "-crf", "30"]);
+    std::fs::copy(&other, root.join("holiday_logo.mp4")).unwrap();
+    let again = run_scan(&store, &cfg(&root, &ff, 75), &CancelToken::new(), None).unwrap();
+    let got = names(&again);
+    let (pa, pb) = (video::fingerprint_file(&ff, &root.join("concert.mp4")).unwrap(), video::fingerprint_file(&ff, &root.join("holiday_logo.mp4")).unwrap());
+    eprintln!("concert vs replaced: {}% dur {} {} corr {:?}", video::similarity_percent(&pa, &pb), pa.duration_ms, pb.duration_ms, video::frame_correlations(&pa, &pb));
+    eprintln!("contrast concert {:?} replaced {:?}", video::frame_contrast(&pa), video::frame_contrast(&pb));
+    assert_eq!(again.stats.video_read, 1, "only the replaced file is looked at again: {:?}", again.stats);
+    let holiday = got.iter().find(|g| g.contains("holiday.mp4")).expect("holiday group");
+    assert!(!holiday.contains("holiday_logo.mp4"), "the old fingerprint was used: {got:?}");
+    assert!(got.iter().any(|g| g.contains("holiday_logo.mp4") && g.contains("concert.mp4")), "{got:?}");
 }
 
 /// Real footage: re-encodes of the files in the folder named by DUPELENS_REAL_VIDEOS are compared with their originals and with the

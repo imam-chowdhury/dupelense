@@ -305,6 +305,7 @@ fn run_inner(store: &Store, cfg: &ScanConfig, cancel: &CancelToken, gen: i64, ou
             }
         }
     };
+    store.flush_seen(gen)?;
     store.commit()?;
     stats.files_seen = ws.files;
     stats.cloud_skipped = ws.cloud_skipped;
@@ -328,13 +329,13 @@ fn run_inner(store: &Store, cfg: &ScanConfig, cancel: &CancelToken, gen: i64, ou
     // ---- 3. identify physical files among same-size candidates ----
     {
         let want_lcn = cfg.physical_order;
-        let (total, _) = store.identity_workload(gen)?;
+        let (total, _) = store.identity_workload(gen, want_lcn)?;
         let mut done = 0u64;
         store.begin()?;
         let r = run_pool(
             cfg.io_threads,
             cancel,
-            paged(|after, n| store.rows_needing_identity(gen, after, n)),
+            paged_ids(store.identity_order(gen, want_lcn)?, |ids| store.rows_by_ids(ids)),
             |row: FileRow, _sc| {
                 let r = query_identity_ex(&row.path, want_lcn).map(|(i, lcn)| (i.key(), i.nlink, lcn));
                 (row, r)
@@ -359,12 +360,16 @@ fn run_inner(store: &Store, cfg: &ScanConfig, cancel: &CancelToken, gen: i64, ou
         rep.emit(Phase::Identify, total, total, 0, 0, None, true);
     }
 
-    // ---- 4. quick hash then 5. full hash ----
+    // ---- 4. quick hash, 5a. read same-size candidates side by side (hash and prove in one read), 5b. full hash of the rest ----
     for full in [false, true] {
+        if full {
+            lockstep_stage(store, cfg, cancel, gen, out, rep)?;
+        }
         let (phase, (total, bytes_total)) = if full { (Phase::FullHash, store.full_workload(gen)?) } else { (Phase::PartialHash, store.quick_workload(gen)?) };
         let mut done = 0u64;
         let mut bytes_done = 0u64;
-        let mut seen_phys: HashSet<(u64, String)> = HashSet::new();
+        // (size, time, identity): names of one physical file are hashed once; same identity with another size or time is read on its own
+        let mut seen_phys: HashSet<(u64, i64, String)> = HashSet::new();
         let fetch_full = full;
         store.begin()?;
         let r = {
@@ -376,15 +381,19 @@ fn run_inner(store: &Store, cfg: &ScanConfig, cancel: &CancelToken, gen: i64, ou
             } else {
                 Box::new(paged(move |after, n| if fetch_full { store.rows_needing_full(gen, after, n) } else { store.rows_needing_quick(gen, after, n) }))
             };
+            // hard disks: the quick fingerprints are small reads, which the disk serves faster with more requests waiting (it reorders
+            // them by position): 16 at a time read 1.3x more files per second than 4 (bench/final/30-cold-io-order.txt). Whole-file
+            // reads keep the normal count, so that the head does not jump between many large files.
+            let readers = if !full && cfg.physical_order { cfg.io_threads.max(16) } else { cfg.io_threads };
             run_pool(
-                cfg.io_threads,
+                readers,
                 cancel,
                 || loop {
                     match pager()? {
                         None => return Ok(None),
                         Some(r) => {
                             if let Some(k) = &r.file_key {
-                                if !seen_phys.insert((r.size, k.clone())) {
+                                if !seen_phys.insert((r.size, r.mtime_ns, k.clone())) {
                                     continue;
                                 }
                             }
@@ -453,10 +462,132 @@ fn run_inner(store: &Store, cfg: &ScanConfig, cancel: &CancelToken, gen: i64, ou
     Ok(())
 }
 
+struct LockRes {
+    rows: Vec<FileRow>,
+    /// (representative row of each physical file, its hash) for the files read to the end without changing
+    hashes: Vec<(FileRow, Hash32)>,
+    /// sets of representative indexes that are byte-for-byte identical
+    identical: Vec<Vec<usize>>,
+    reps: Vec<FileRow>,
+    problems: Vec<(PathBuf, String, bool)>,
+    bytes: u64,
+}
+
+/// Large same-size files with equal quick fingerprints are read side by side: one read per file gives both its full hash and the
+/// proof that it is byte-for-byte identical to the others (`hashing::lockstep`). Groups too large for that, and groups with a cached
+/// hash, are left to the ordinary full-hash and verify steps.
+fn lockstep_stage(store: &Store, cfg: &ScanConfig, cancel: &CancelToken, gen: i64, out: &mut ScanOutcome, rep: &mut Reporter) -> Result<()> {
+    let mut groups = store.lockstep_groups(gen, hashing::LOCKSTEP_MAX)?;
+    if groups.is_empty() {
+        return Ok(());
+    }
+    if cfg.physical_order {
+        groups.sort_unstable_by_key(|g| g.0);
+    }
+    let total = groups.len() as u64;
+    let bytes_total: u64 = groups.iter().map(|g| g.1).sum();
+    let (mut done, mut bytes_done) = (0u64, 0u64);
+    let mut it = groups.into_iter();
+    store.begin()?;
+    let r = run_pool(
+        cfg.io_threads,
+        cancel,
+        || -> Result<Option<Vec<FileRow>>> {
+            match it.next() {
+                None => Ok(None),
+                Some((_, size, quick)) => Ok(Some(store.quick_group_rows(gen, size, &quick)?)),
+            }
+        },
+        |rows: Vec<FileRow>, _sc| {
+            let mut res = LockRes { rows: vec![], hashes: vec![], identical: vec![], reps: vec![], problems: vec![], bytes: 0 };
+            let mut seen: HashSet<String> = HashSet::new();
+            let mut befores = vec![];
+            for r in &rows {
+                if !seen.insert(format!("{}@{}", r.physical(), r.mtime_ns)) {
+                    continue;
+                }
+                match stat(&r.path) {
+                    Ok(s) if s.size == r.size && s.mtime_ns == r.mtime_ns => {
+                        befores.push(s);
+                        res.reps.push(r.clone());
+                    }
+                    Ok(_) => res.problems.push((r.path.clone(), "Changed since it was listed; skipped".into(), true)),
+                    Err(e) => res.problems.push((r.path.clone(), format!("cannot read: {e}"), false)),
+                }
+            }
+            res.rows = rows;
+            if res.reps.len() < 2 || cancel.is_cancelled() {
+                return res;
+            }
+            let paths: Vec<&std::path::Path> = res.reps.iter().map(|r| r.path.as_path()).collect();
+            let size = res.reps[0].size;
+            match hashing::lockstep(&paths, size, cancel) {
+                Ok(ls) => {
+                    res.bytes = ls.bytes;
+                    let mut bad: HashSet<usize> = HashSet::new();
+                    for (i, msg) in ls.failed {
+                        bad.insert(i);
+                        res.problems.push((res.reps[i].path.clone(), msg, false));
+                    }
+                    // a file that changed while it was read proves nothing
+                    for (i, before) in befores.iter().enumerate() {
+                        if !bad.contains(&i) && stat(&res.reps[i].path).ok().as_ref() != Some(before) {
+                            bad.insert(i);
+                            res.problems.push((res.reps[i].path.clone(), "Changed while it was being read; skipped".into(), true));
+                        }
+                    }
+                    for (i, h) in ls.hashes.into_iter().enumerate() {
+                        if let (Some(h), false) = (h, bad.contains(&i)) {
+                            res.hashes.push((res.reps[i].clone(), h));
+                        }
+                    }
+                    res.identical = ls.identical.into_iter().map(|set| set.into_iter().filter(|i| !bad.contains(i)).collect::<Vec<_>>()).filter(|s| s.len() > 1).collect();
+                }
+                Err(Error::Cancelled) => {}
+                Err(e) => res.problems.push((res.reps[0].path.clone(), e.to_string(), false)),
+            }
+            res
+        },
+        |r: LockRes| {
+            done += 1;
+            bytes_done += r.reps.first().map(|x| x.size).unwrap_or(0);
+            out.stats.bytes_read += r.bytes;
+            for (row, h) in &r.hashes {
+                store.set_full(row, gen, h)?;
+                out.stats.hashed_fresh += 1;
+            }
+            for set in &r.identical {
+                let physicals: HashSet<(String, i64)> = set.iter().map(|&i| (r.reps[i].physical(), r.reps[i].mtime_ns)).collect();
+                let members: Vec<&FileRow> = r.rows.iter().filter(|x| physicals.contains(&(x.physical(), x.mtime_ns))).collect();
+                let group = members.iter().map(|x| x.id).min().unwrap_or(0);
+                for m in members {
+                    store.set_proof(m.id, group, gen)?;
+                }
+            }
+            for (p, m, unstable) in &r.problems {
+                if *unstable {
+                    out.stats.unstable += 1;
+                } else {
+                    out.stats.unreadable += 1;
+                }
+                push_issue(out, rep, p.clone(), m.clone());
+            }
+            rep.emit(Phase::FullHash, done, total, bytes_done, bytes_total, r.reps.first().map(|x| x.path.to_string_lossy().to_string()), false);
+            Ok(())
+        },
+    );
+    store.commit()?;
+    r?;
+    Ok(())
+}
+
 struct VerifyRes {
     size: u64,
     hash: Hash32,
-    classes: Vec<Vec<FileRow>>,
+    /// Byte-identical classes, and whether a class relies on a proof from an earlier scan.
+    classes: Vec<(Vec<FileRow>, bool)>,
+    /// (row, proof number, scan that proved it) to store.
+    proofs: Vec<(i64, i64, i64)>,
     dropped: Vec<(PathBuf, String)>,
     bytes: u64,
     error: Option<String>,
@@ -471,7 +602,8 @@ fn build_exact_groups(store: &Store, cfg: &ScanConfig, cancel: &CancelToken, gen
     let mut done = 0u64;
     let mut bytes_done = 0u64;
     let mut results: Vec<VerifyRes> = vec![];
-    run_pool(
+    store.begin()?;
+    let verified = run_pool(
         cfg.io_threads,
         cancel,
         || -> Result<Option<(u64, Hash32, Vec<FileRow>, bool)>> {
@@ -485,7 +617,7 @@ fn build_exact_groups(store: &Store, cfg: &ScanConfig, cancel: &CancelToken, gen
             }
         },
         |(size, hash, rows, fresh): (u64, Hash32, Vec<FileRow>, bool), sc: &mut Scratch| {
-            let mut res = VerifyRes { size, hash, classes: vec![], dropped: vec![], bytes: 0, error: None, all_fresh: fresh };
+            let mut res = VerifyRes { size, hash, classes: vec![], proofs: vec![], dropped: vec![], bytes: 0, error: None, all_fresh: fresh };
             if cancel.is_cancelled() {
                 return res;
             }
@@ -500,17 +632,41 @@ fn build_exact_groups(store: &Store, cfg: &ScanConfig, cancel: &CancelToken, gen
             let physicals: Vec<Vec<FileRow>> = by_phys.into_values().collect();
             if !cfg.verify_bytes {
                 if physicals.len() > 1 {
-                    res.classes.push(physicals.into_iter().flatten().collect());
+                    res.classes.push((physicals.into_iter().flatten().collect(), false));
                 }
                 return res;
             }
-            let mut classes: Vec<Vec<Vec<FileRow>>> = vec![];
-            'outer: for p in physicals {
+            // Files proven identical to each other in an earlier scan, and unchanged since (a change clears the proof), start as one
+            // class and are not read again. Everything else is compared with one member of a class, so a new copy of a known group
+            // costs one comparison, not one per member.
+            let mut proven: BTreeMap<i64, Vec<Vec<FileRow>>> = BTreeMap::new();
+            let mut rest: Vec<Vec<FileRow>> = vec![];
+            for p in physicals {
+                match p.iter().find_map(|r| r.vfy_group) {
+                    Some(g) => proven.entry(g).or_default().push(p),
+                    None => rest.push(p),
+                }
+            }
+            // (members, relies on an earlier proof, ids of the rows that were part of that earlier proof)
+            let mut pending: Vec<(Vec<Vec<FileRow>>, bool)> = proven
+                .into_values()
+                .map(|m| {
+                    // proven in this very scan (side-by-side reading) counts as a comparison now, not as an earlier proof
+                    let earlier = m.len() > 1 && m.iter().flatten().any(|r| r.vfy_gen != Some(gen));
+                    (m, earlier)
+                })
+                .collect();
+            pending.extend(rest.into_iter().map(|p| (vec![p], false)));
+            let mut classes: Vec<(Vec<Vec<FileRow>>, bool, HashSet<i64>)> = vec![];
+            'outer: for (members, earlier) in pending {
+                let carried: HashSet<i64> = if earlier { members.iter().flatten().map(|r| r.id).collect() } else { HashSet::new() };
                 for c in classes.iter_mut() {
-                    match files_identical(&c[0][0].path, &p[0].path, &mut sc.a, &mut sc.b, cancel) {
+                    match files_identical(&c.0[0][0].path, &members[0][0].path, &mut sc.a, &mut sc.b, cancel) {
                         Ok((true, n)) => {
                             res.bytes += n;
-                            c.push(p);
+                            c.0.extend(members);
+                            c.1 |= earlier;
+                            c.2.extend(carried);
                             continue 'outer;
                         }
                         Ok((false, n)) => res.bytes += n,
@@ -521,14 +677,28 @@ fn build_exact_groups(store: &Store, cfg: &ScanConfig, cancel: &CancelToken, gen
                         }
                     }
                 }
-                classes.push(vec![p]);
+                classes.push((members, earlier, carried));
             }
-            res.classes = classes.into_iter().filter(|c| c.len() > 1).map(|c| c.into_iter().flatten().collect()).collect();
+            for (members, earlier, carried) in classes.into_iter().filter(|c| c.0.len() > 1) {
+                let rows: Vec<FileRow> = members.into_iter().flatten().collect();
+                let group = rows.iter().map(|r| r.id).min().unwrap_or(0);
+                for r in &rows {
+                    // rows inside an earlier proof keep the scan that proved them; the others were compared just now
+                    let proved = if carried.contains(&r.id) { r.vfy_gen.unwrap_or(gen) } else { gen };
+                    if r.vfy_group != Some(group) || r.vfy_gen != Some(proved) {
+                        res.proofs.push((r.id, group, proved));
+                    }
+                }
+                res.classes.push((rows, earlier));
+            }
             res
         },
         |r: VerifyRes| {
             done += 1;
             bytes_done += r.size;
+            for &(id, group, proved) in &r.proofs {
+                store.set_proof(id, group, proved)?;
+            }
             out.stats.bytes_read += r.bytes;
             for (p, m) in &r.dropped {
                 out.stats.unstable += 1;
@@ -541,17 +711,26 @@ fn build_exact_groups(store: &Store, cfg: &ScanConfig, cancel: &CancelToken, gen
             rep.emit(Phase::Verify, done, total, bytes_done, bytes_total, None, false);
             Ok(())
         },
-    )?;
+    );
+    store.commit()?;
+    verified?;
     rep.emit(Phase::Verify, total, total, bytes_total, bytes_total, None, true);
 
     let mut groups = vec![];
     for r in results {
-        for rows in r.classes {
+        for (rows, earlier) in r.classes {
             let phys: HashSet<String> = rows.iter().map(|x| x.physical()).collect();
             if phys.len() < 2 {
                 continue;
             }
-            let verification = if cfg.verify_bytes { Verification::ByteIdentical } else { Verification::HashOnly };
+            let verification = match (cfg.verify_bytes, earlier) {
+                (false, _) => Verification::HashOnly,
+                (true, true) => {
+                    out.stats.groups_proven_earlier += 1;
+                    Verification::VerifiedEarlier
+                }
+                (true, false) => Verification::ByteIdentical,
+            };
             if !r.all_fresh {
                 out.stats.hashed_cached += rows.len() as u64;
             }

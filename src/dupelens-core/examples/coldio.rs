@@ -70,6 +70,22 @@ fn first_lcn(path: &Path) -> i64 {
     }
 }
 
+/// NTFS file number (what a directory listing can return without opening the file).
+fn file_number(path: &Path) -> u64 {
+    use windows_sys::Win32::Storage::FileSystem::{GetFileInformationByHandle, BY_HANDLE_FILE_INFORMATION};
+    let w = wide(path);
+    unsafe {
+        let h = CreateFileW(w.as_ptr(), FILE_READ_ATTRIBUTES, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, std::ptr::null(), OPEN_EXISTING, 0, std::ptr::null_mut());
+        if h == INVALID_HANDLE_VALUE {
+            return 0;
+        }
+        let mut info: BY_HANDLE_FILE_INFORMATION = std::mem::zeroed();
+        let ok = GetFileInformationByHandle(h, &mut info);
+        CloseHandle(h);
+        if ok == 0 { 0 } else { ((info.nFileIndexHigh as u64) << 32) | info.nFileIndexLow as u64 }
+    }
+}
+
 /// Read up to 64 KB, bypassing the cache. Returns bytes read.
 fn read_cold(path: &Path, buf: &mut [u8]) -> usize {
     let w = wide(path);
@@ -115,16 +131,18 @@ fn main() {
     let per: usize = a.get(2).and_then(|v| v.parse().ok()).unwrap_or(1500);
     let rounds: usize = a.get(3).and_then(|v| v.parse().ok()).unwrap_or(2);
     // conditions: (label, readers, physical order?)
-    let mut conds: Vec<(String, usize, bool)> = vec![];
+    // order: 0 = walk (name) order, 1 = physical (first cluster), 2 = NTFS file number
+    let mut conds: Vec<(String, usize, u8)> = vec![];
     // optional 4th argument: comma-separated reader counts; "nophys" as 5th skips the physical-order half
     let counts: Vec<usize> = a.get(4).map(|v| v.split(',').filter_map(|x| x.parse().ok()).collect()).unwrap_or_else(|| vec![1, 2, 4, 8, 16]);
     let nophys = a.get(5).map(|v| v == "nophys").unwrap_or(false);
-    for phys in [false, true] {
-        if phys && nophys {
+    for order in [0u8, 1, 2] {
+        if order > 0 && nophys {
             continue;
         }
         for t in counts.iter().copied() {
-            conds.push((format!("{} {:>2} reader(s)", if phys { "physical order" } else { "walk order    " }, t), t, phys));
+            let name = ["walk order       ", "physical order   ", "file-number order"][order as usize];
+            conds.push((format!("{name} {:>2} reader(s)", t), t, order));
         }
     }
     let slices = conds.len() * rounds;
@@ -133,7 +151,7 @@ fn main() {
     println!("{} files from {} in {} slices of {} (every condition reads its own, never-read slice; the drive cache cannot help)", files.len(), dir.display(), slices, per);
     let mut results: Vec<(String, f64)> = vec![];
     for r in 0..rounds {
-        for (ci, (label, threads, phys)) in conds.iter().enumerate() {
+        for (ci, (label, threads, order)) in conds.iter().enumerate() {
             // second round walks the conditions backwards over fresh slices, so position on the disk does not favour one condition
             let ci2 = if r % 2 == 0 { ci } else { conds.len() - 1 - ci };
             let chunk = &files[(r * conds.len() + ci2) * per..(r * conds.len() + ci2 + 1) * per];
@@ -145,8 +163,12 @@ fn main() {
                 let _ = std::fs::metadata(f);
             }
             let mut list: Vec<PathBuf> = chunk.to_vec();
-            if *phys {
+            if *order == 1 {
                 let mut keyed: Vec<(i64, PathBuf)> = list.iter().map(|f| (first_lcn(f), f.clone())).collect();
+                keyed.sort_by_key(|(l, _)| *l);
+                list = keyed.into_iter().map(|(_, p)| p).collect();
+            } else if *order == 2 {
+                let mut keyed: Vec<(u64, PathBuf)> = list.iter().map(|f| (file_number(f) & 0x0000_FFFF_FFFF_FFFF, f.clone())).collect();
                 keyed.sort_by_key(|(l, _)| *l);
                 list = keyed.into_iter().map(|(_, p)| p).collect();
             }

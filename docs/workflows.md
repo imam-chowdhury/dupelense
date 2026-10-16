@@ -61,6 +61,10 @@ Status of each original behaviour is in `feature-matrix.md`; evidence IDs refer 
    banner) empties the lists, the ticks and the saved copy; *Start fresh* (Scan page, next to *Start scan*) does that and also empties
    the list of folders to scan and puts the options of the Scan page back to their defaults. Neither touches any file on disk; protected
    folders, excluded folders and the Settings page stay as they are.
+   **Rescans read only what changed** (v0.8.0): files found byte-for-byte identical are remembered as proven. A later scan does not read
+   them again while none of them changes (size, time and identity are checked for every file); their group says "Verified identical
+   (earlier scan)", the scan summary says how many groups that was, and every one of those files is re-read against the kept copy right
+   before it is removed. "Re-read every file" (Scan page) forgets all proofs.
 2. *Start scan*. Progress is phase-based and honest: finding files, comparing with the previous scan, checking which files
    are the same on disk, checking file starts and ends, reading whole files, confirming identical content, (analysing
    pictures, finding similar pictures). Each phase shows counts and bytes; *Cancel scan* stops within milliseconds.

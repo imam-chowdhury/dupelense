@@ -14,6 +14,8 @@ pub struct WalkedFile {
     pub mtime_ns: i64,
     /// `kinds::Category` as a number.
     pub kind: u8,
+    /// Physical identity from the folder listing (local NTFS only), so that the file need not be opened to learn it.
+    pub file_key: Option<String>,
 }
 
 const ATTR_SYSTEM: u32 = 0x4;
@@ -226,6 +228,40 @@ struct DirScan {
 
 fn scan_dir(dir: &Path, descend: bool, cfg: &ScanConfig, listed: &HashSet<&str>) -> DirScan {
     let mut out = DirScan::default();
+    // NTFS volumes, local or shared (a NAS that presents NTFS): one call per batch of entries that also gives every file's identity, the
+    // same number that opening the file would give (checked on a NAS: 2,000 of 2,000 files, `examples/idprobe.rs`). Anything else, or
+    // any error: ordinary listing, and the files are identified one by one later.
+    // DUPELENS_PLAIN_LISTING=1 turns the fast listing off (for comparison, and as an escape hatch should a file system misbehave)
+    let fast = std::env::var_os("DUPELENS_PLAIN_LISTING").is_none()
+        && matches!(
+            crate::storage::location_kind(dir),
+            crate::storage::Location::LocalFixed | crate::storage::Location::Removable | crate::storage::Location::Network
+        );
+    if fast {
+        if let Ok((entries, mut serial)) = identity::list_dir_with_ids(dir) {
+            // numbers that two names share although size or time differ are not identities (hard links share both): ignore this folder's
+            let mut seen: std::collections::HashMap<u64, (u64, u64)> = std::collections::HashMap::new();
+            for e in entries.iter().filter(|e| e.file_id != 0 && e.attrs & ATTR_DIRECTORY == 0) {
+                if let Some(&(size, time)) = seen.get(&e.file_id) {
+                    if size != e.size || time != e.mtime_ticks {
+                        serial = None;
+                        break;
+                    }
+                }
+                seen.insert(e.file_id, (e.size, e.mtime_ticks));
+            }
+            for e in entries {
+                let path = dir.join(&e.name);
+                let reparse = e.attrs & ATTR_REPARSE_POINT != 0;
+                // the same rule as `FileType::is_symlink`: a reparse point whose tag is a name surrogate (symbolic link, junction)
+                let is_symlink = reparse && e.reparse_tag & 0x2000_0000 != 0;
+                let key = serial.filter(|_| e.file_id != 0).map(|vs| identity::Identity { volume_serial: vs, file_index: e.file_id, nlink: 0 }.key());
+                let entry = Entry { attrs: e.attrs, is_symlink, is_dir: e.attrs & ATTR_DIRECTORY != 0, size: e.size, mtime_ns: identity::filetime_to_unix_ns(e.mtime_ticks), key };
+                consider(&mut out, path, entry, descend, cfg, listed);
+            }
+            return out;
+        }
+    }
     let rd = match fs::read_dir(dir) {
         Ok(rd) => rd,
         Err(e) => {
@@ -256,41 +292,65 @@ fn scan_dir(dir: &Path, descend: bool, cfg: &ScanConfig, listed: &HashSet<&str>)
                 continue;
             }
         };
-        let attrs = meta.file_attributes();
-        let is_link = ft.is_symlink() || (attrs & ATTR_REPARSE_POINT != 0 && attrs & ATTR_DIRECTORY != 0);
-        if is_link && !cfg.follow_links {
-            out.skipped_links += 1;
-            continue;
-        }
-        let is_dir = if is_link { fs::metadata(&path).map(|m| m.is_dir()).unwrap_or(false) } else { ft.is_dir() };
-        if is_dir {
-            if descend {
-                // "everything else" scans stay out of version-control, package and per-user program folders
-                // below the chosen folders (the chosen folders themselves are always entered)
-                if cfg.any_type && path.file_name().map(|n| kinds::is_risky_dir(&n.to_string_lossy())).unwrap_or(false) {
-                    out.excluded_dirs += 1;
-                } else {
-                    out.subdirs.push(path);
-                }
-            }
-            continue;
-        }
-        let ext = kinds::ext_of(&path);
-        if !listed.contains(ext.as_str()) && (!cfg.any_type || kinds::is_protected_ext(&ext) || attrs & ATTR_SYSTEM != 0) {
-            continue;
-        }
-        if identity::is_cloud_placeholder(attrs) {
-            out.cloud_skipped += 1;
-            continue;
-        }
-        let md = if is_link { fs::metadata(&path).unwrap_or(meta) } else { meta };
-        if md.len() < cfg.min_size {
-            continue;
-        }
-        let kind = kinds::category_of_ext(&ext) as u8;
-        out.files.push(WalkedFile { path, size: md.len(), mtime_ns: identity::filetime_to_unix_ns(md.last_write_time()), kind });
+        let e = Entry { attrs: meta.file_attributes(), is_symlink: ft.is_symlink(), is_dir: ft.is_dir(), size: meta.len(), mtime_ns: identity::filetime_to_unix_ns(meta.last_write_time()), key: None };
+        consider(&mut out, path, e, descend, cfg, listed);
     }
     out
+}
+
+/// What a listing says about one entry.
+struct Entry {
+    attrs: u32,
+    is_symlink: bool,
+    is_dir: bool,
+    size: u64,
+    mtime_ns: i64,
+    key: Option<String>,
+}
+
+/// The per-entry rules (links, risky folders, extensions, protected files, cloud placeholders, minimum size).
+fn consider(out: &mut DirScan, path: PathBuf, e: Entry, descend: bool, cfg: &ScanConfig, listed: &HashSet<&str>) {
+    let attrs = e.attrs;
+    let is_link = e.is_symlink || (attrs & ATTR_REPARSE_POINT != 0 && attrs & ATTR_DIRECTORY != 0);
+    if is_link && !cfg.follow_links {
+        out.skipped_links += 1;
+        return;
+    }
+    let is_dir = if is_link { fs::metadata(&path).map(|m| m.is_dir()).unwrap_or(false) } else { e.is_dir };
+    if is_dir {
+        if descend {
+            // "everything else" scans stay out of version-control, package and per-user program folders
+            // below the chosen folders (the chosen folders themselves are always entered)
+            if cfg.any_type && path.file_name().map(|n| kinds::is_risky_dir(&n.to_string_lossy())).unwrap_or(false) {
+                out.excluded_dirs += 1;
+            } else {
+                out.subdirs.push(path);
+            }
+        }
+        return;
+    }
+    let ext = kinds::ext_of(&path);
+    if !listed.contains(ext.as_str()) && (!cfg.any_type || kinds::is_protected_ext(&ext) || attrs & ATTR_SYSTEM != 0) {
+        return;
+    }
+    if identity::is_cloud_placeholder(attrs) {
+        out.cloud_skipped += 1;
+        return;
+    }
+    // a followed link: size and time of what it points to, and no identity from the listing (that would be the link's own)
+    let (size, mtime_ns, key) = if is_link {
+        match fs::metadata(&path) {
+            Ok(m) => (m.len(), identity::filetime_to_unix_ns(m.last_write_time()), None),
+            Err(_) => (e.size, e.mtime_ns, None),
+        }
+    } else {
+        (e.size, e.mtime_ns, e.key)
+    };
+    if size < cfg.min_size {
+        return;
+    }
+    let kind = kinds::category_of_ext(&ext) as u8;
+    out.files.push(WalkedFile { path, size, mtime_ns, kind, file_key: key });
 }
 
 /// Enumerate the chosen folders. With `cfg.walk_threads > 1` several folders are listed at the same time, which is what

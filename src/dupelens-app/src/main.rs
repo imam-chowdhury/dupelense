@@ -1288,6 +1288,13 @@ impl Ctx {
         let what = if self.demo_scan.get() { "the demo pictures" } else { "your folders" };
         let mut parts = vec![format!("Scanned {} ({}) in {:.1} s.", what, fmt::plural(st.files_seen, "file", "files"), elapsed.as_secs_f64())];
         parts.push(format!("{} found ({} can be freed).", fmt::plural(out.exact_groups.len() as u64, "exact group", "exact groups"), fmt::size(free)));
+        if st.groups_proven_earlier > 0 {
+            parts.push(format!(
+                "{} had been compared byte by byte in an earlier scan and had not changed, so {} not read again (each file is re-read before it is removed).",
+                fmt::plural(st.groups_proven_earlier, "group", "groups"),
+                if st.groups_proven_earlier == 1 { "it was" } else { "they were" }
+            ));
+        }
         if self.settings.borrow().similar_on {
             let n = out.similar_groups.iter().filter(|g| g.basis == dupelens_core::SimilarBasis::Picture).count();
             parts.push(format!("{} of similar pictures.", fmt::plural(n as u64, "group", "groups")));

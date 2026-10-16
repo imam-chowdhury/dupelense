@@ -6,6 +6,8 @@ fn main() {
     let dir = PathBuf::from(std::env::args().nth(1).expect("folder"));
     let ff = video::ffmpeg().expect("ffmpeg").to_path_buf();
     let mut bad = 0;
+    let mut copy_min = 1.0f32;
+    let mut copy_frames: Vec<f32> = vec![];
     for k in 0..60 {
         let sub = dir.join(format!("family{:02}", k / 20));
         let names = [format!("f{k:04}_720p.mp4"), format!("f{k:04}_480p.mp4"), format!("f{k:04}_360p.avi")];
@@ -13,6 +15,14 @@ fn main() {
         let Ok(a) = &prints[0] else { println!("family {k}: 720p failed {:?}", prints[0].as_ref().err()); continue };
         let flat = a.frames.chunks(256).filter(|f| f.iter().all(|&v| v == 0)).count();
         let pcts: Vec<String> = prints.iter().map(|p| match p { Ok(p) => format!("{}%({})", video::similarity_percent(a, p), p.duration_ms), Err(e) => format!("ERR {e}") }).collect();
+        for p in prints.iter().skip(1).filter_map(|p| p.as_ref().ok()) {
+            for c in video::frame_correlations(a, p) {
+                if c > 0.0 {
+                    copy_min = copy_min.min(c);
+                    copy_frames.push(c);
+                }
+            }
+        }
         let worst = prints.iter().filter_map(|p| p.as_ref().ok()).map(|p| video::similarity_percent(a, p)).min().unwrap_or(0);
         if worst < 75 || flat > 0 {
             bad += 1;
@@ -36,8 +46,14 @@ fn main() {
         }
     }
     let mut hits = 0;
+    let mut unrelated_max = -1.0f32;
+    let mut unrelated_frames: Vec<f32> = vec![];
     for i in 0..all.len() {
         for j in i + 1..all.len() {
+            for c in video::frame_correlations(&all[i].1, &all[j].1) {
+                unrelated_max = unrelated_max.max(c);
+                unrelated_frames.push(c);
+            }
             let pct = video::similarity_percent(&all[i].1, &all[j].1);
             if pct >= 50 {
                 hits += 1;
@@ -47,6 +63,17 @@ fn main() {
         }
     }
     println!("unrelated pairs at 50%+: {hits} of {}", all.len() * (all.len() - 1) / 2);
+    let pct = |v: &mut Vec<f32>, q: f32| -> f32 {
+        v.sort_by(|a, b| a.partial_cmp(b).unwrap());
+        v[((v.len() - 1) as f32 * q) as usize]
+    };
+    println!(
+        "frame correlation, copies: lowest {copy_min:.4}, 1st percentile {:.4} (n={}); unrelated: highest {unrelated_max:.4}, 99.9th percentile {:.4} (n={})",
+        pct(&mut copy_frames, 0.01),
+        copy_frames.len(),
+        pct(&mut unrelated_frames, 0.999),
+        unrelated_frames.len()
+    );
 }
 
 #[allow(dead_code)]

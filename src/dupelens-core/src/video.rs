@@ -1,4 +1,4 @@
-//! Video: recognising the same video in different files (re-encoded, another resolution or bitrate, another container).
+﻿//! Video: recognising the same video in different files (re-encoded, another resolution or bitrate, another container).
 //!
 //! FFmpeg is used as a separate program (`ffmpeg.exe`, found next to DupeLens, in its `ffmpeg` folder, in the usual install folders or on
 //! the PATH); DupeLens does not contain or redistribute it. For every video twelve frames at fixed fractions of its length (8 % ... 92 %)
@@ -19,7 +19,7 @@ use std::process::{Command, Stdio};
 use std::time::{Duration, Instant};
 
 /// Version of the fingerprinting; stored fingerprints of another version are recomputed.
-pub const ANALYSIS_VERSION: &str = "vid2";
+pub const ANALYSIS_VERSION: &str = "vid3";
 /// Frames fingerprinted per video.
 pub const FRAMES: usize = 12;
 /// Videos shorter than this are not matched (clips, animated stickers).
@@ -35,6 +35,14 @@ const FRAME_NCC: f32 = 0.93;
 const FRAME_NCC_STATIC: f32 = 0.985;
 /// A video is "static" when at most this many of its informative frames differ from its first informative frame.
 const STATIC_DISTINCT: usize = 2;
+/// A video "moves" when its pattern of motion (each frame minus the average frame) varies by at least this many grey levels;
+/// below it, what is left is mostly compression noise.
+const MOTION_MIN: f32 = 2.0;
+/// Two moving videos are the same only if they also move the same way (correlation of their motion patterns). Measured on real
+/// footage: re-encoded copies 0.90-1.00, different moments of one scene (same room, same person) at most 0.31.
+const MOTION_CORR: f32 = 0.7;
+/// Videos that hardly move can only be told apart by their length: copies of one still video must agree to this many milliseconds.
+const STILL_LENGTH_MS: u32 = 300;
 /// Frames with a correlation above this count as the same picture when judging whether a video is static.
 const SAME_PICTURE: f32 = 0.97;
 /// A pair needs at least this many frames with content (not black/white/flat) on both sides to be compared at all.
@@ -262,7 +270,7 @@ pub fn fingerprint_file(ffmpeg: &Path, path: &Path) -> std::result::Result<Video
     let mut args: Vec<String> = vec!["-loglevel".into(), "error".into()];
     let mut chains = String::new();
     for (i, t) in positions(seconds).iter().enumerate() {
-        args.extend(["-threads".into(), "1".into(), "-skip_loop_filter".into(), "all".into(), "-skip_frame".into(), "noref".into(), "-ss".into(), format!("{t}"), "-i".into(), file.clone()]);
+        args.extend(["-threads".into(), "1".into(), "-skip_frame".into(), "noref".into(), "-ss".into(), format!("{t}"), "-i".into(), file.clone()]);
         chains.push_str(&format!("[{i}:v:0]trim=end_frame=1,scale={SIDE}:{SIDE}:flags=area,format=gray,setpts=PTS-STARTPTS[a{i}];"));
     }
     for i in 0..FRAMES {
@@ -356,25 +364,41 @@ impl VideoPrint {
     }
 }
 
-/// Share (percent) of the informative frames that look the same in both videos; 0 when there are too few to judge.
+/// Share (percent) of the informative frames that look the same in both videos; 0 when there are too few to judge, or when the
+/// videos look alike but are not the same video:
+/// * two videos that move must also move the same way (`motion_match`): a talking head recorded twice in the same room looks the same
+///   in every frame, but the head is somewhere else at every sample;
+/// * when one of them hardly moves, the pictures alone cannot prove anything, so every frame must be practically identical and the
+///   lengths must agree to `STILL_LENGTH_MS` (a still picture with a different song is another video).
 pub fn similarity_percent(a: &VideoPrint, b: &VideoPrint) -> u8 {
+    let score = |limit: f32| -> Option<u8> {
+        let (mut informative, mut matched) = (0usize, 0usize);
+        for i in 0..a.frame_count().min(b.frame_count()) {
+            let (fa, fb) = (a.frame(i), b.frame(i));
+            if is_flat(fa) || is_flat(fb) {
+                continue;
+            }
+            informative += 1;
+            if ncc(fa, fb) >= limit {
+                matched += 1;
+            }
+        }
+        (informative >= MIN_INFORMATIVE).then(|| ((matched * 100) as f64 / informative as f64).round() as u8)
+    };
     let strict = a.is_static() || b.is_static();
-    let limit = if strict { FRAME_NCC_STATIC } else { FRAME_NCC };
-    let (mut informative, mut matched) = (0usize, 0usize);
-    for i in 0..a.frame_count().min(b.frame_count()) {
-        let (fa, fb) = (a.frame(i), b.frame(i));
-        if is_flat(fa) || is_flat(fb) {
-            continue;
-        }
-        informative += 1;
-        if ncc(fa, fb) >= limit {
-            matched += 1;
-        }
-    }
-    if informative < MIN_INFORMATIVE {
+    let Some(pct) = score(if strict { FRAME_NCC_STATIC } else { FRAME_NCC }) else { return 0 };
+    if pct == 0 {
         return 0;
     }
-    ((matched * 100) as f64 / informative as f64).round() as u8
+    let (motion, ma, mb) = motion_match(a, b);
+    if ma >= MOTION_MIN && mb >= MOTION_MIN {
+        return if motion >= MOTION_CORR { pct } else { 0 };
+    }
+    let same_length = a.duration_ms.abs_diff(b.duration_ms) <= STILL_LENGTH_MS;
+    match score(FRAME_NCC_STATIC) {
+        Some(100) if same_length => 100,
+        _ => 0,
+    }
 }
 
 pub fn lengths_compatible(a_ms: u32, b_ms: u32) -> bool {
@@ -588,6 +612,50 @@ mod tests {
         assert!(!video(3, 1000).is_static());
     }
 
+    /// A fixed room (a textured background) with a person (a bright blob) who is somewhere else at every sample: `moments` picks
+    /// where. Two recordings of the room look alike in every frame; only the person's movements tell them apart.
+    fn talking_head(moments: u64, ms: u32) -> VideoPrint {
+        let mut room = rnd(77);
+        let background: Vec<u8> = (0..CELLS).map(|_| (room() % 120 + 60) as u8).collect();
+        let mut place = rnd(moments);
+        let mut frames = vec![];
+        for _ in 0..FRAMES {
+            let mut f = background.clone();
+            let (cx, cy) = (4 + (place() % 8) as usize, 4 + (place() % 8) as usize);
+            for y in cy - 1..cy + 2 {
+                for x in cx - 1..cx + 2 {
+                    f[y * SIDE + x] = f[y * SIDE + x].saturating_add(25);
+                }
+            }
+            frames.extend(f);
+        }
+        VideoPrint { duration_ms: ms, frames }
+    }
+
+    #[test]
+    fn two_moments_of_one_scene_are_not_the_same_video() {
+        let a = talking_head(1, 30_000);
+        let b = talking_head(2, 30_000);
+        // the pictures alone would say "the same": every frame correlates highly
+        let alike = frame_correlations(&a, &b).iter().filter(|&&c| c >= FRAME_NCC).count();
+        assert!(alike >= FRAMES * 3 / 4, "the test scene must look alike frame by frame ({alike} of {FRAMES})");
+        assert_eq!(similarity_percent(&a, &b), 0, "different moments of one scene");
+        // while a re-encode of one recording moves the same way and matches
+        assert_eq!(similarity_percent(&a, &reencoded(&a, 3, 4)), 100);
+        let (m, ma, mb) = motion_match(&a, &b);
+        assert!(m < MOTION_CORR && ma >= MOTION_MIN && mb >= MOTION_MIN, "{m} {ma} {mb}");
+    }
+
+    #[test]
+    fn a_still_picture_with_another_length_is_another_video() {
+        // the same cover picture for two songs: a still video of 3:10 and one of 3:12, and a copy of the first
+        let a = static_video(9, 0, 190_000);
+        let longer = VideoPrint { duration_ms: 192_500, ..a.clone() };
+        assert!(lengths_compatible(a.duration_ms, longer.duration_ms));
+        assert_eq!(similarity_percent(&a, &longer), 0);
+        assert_eq!(similarity_percent(&a, &reencoded(&a, 2, 1)), 100);
+    }
+
     #[test]
     fn groups_need_compatible_lengths() {
         let a = video(10, 120_000);
@@ -635,4 +703,50 @@ mod tests {
 /// Correlation of every pair of sampled frames (0 where a frame is flat); for diagnostics and calibration.
 pub fn frame_correlations(a: &VideoPrint, b: &VideoPrint) -> Vec<f32> {
     (0..a.frame_count().min(b.frame_count())).map(|i| if is_flat(a.frame(i)) || is_flat(b.frame(i)) { 0.0 } else { ncc(a.frame(i), b.frame(i)) }).collect()
+}
+
+/// Standard deviation of every sampled frame's thumbnail (0 where it is flat); for diagnostics and calibration.
+pub fn frame_contrast(a: &VideoPrint) -> Vec<f32> {
+    (0..a.frame_count()).map(|i| std_dev(a.frame(i)) as f32).collect()
+}
+
+/// What moves in a video: every informative frame minus the average of the frames that are informative in both videos.
+/// Returns (correlation of the two motion patterns, motion of a, motion of b); motion is the standard deviation of the pattern in grey
+/// levels (0 = nothing moves). Copies of one video move the same way; two moments of one scene do not.
+pub fn motion_match(a: &VideoPrint, b: &VideoPrint) -> (f32, f32, f32) {
+    let n = a.frame_count().min(b.frame_count());
+    let both: Vec<usize> = (0..n).filter(|&i| !is_flat(a.frame(i)) && !is_flat(b.frame(i))).collect();
+    if both.len() < MIN_INFORMATIVE {
+        return (0.0, 0.0, 0.0);
+    }
+    let residual = |v: &VideoPrint| -> Vec<f32> {
+        let mut mean = vec![0f32; CELLS];
+        for &i in &both {
+            for (m, &x) in mean.iter_mut().zip(v.frame(i)) {
+                *m += x as f32;
+            }
+        }
+        for m in mean.iter_mut() {
+            *m /= both.len() as f32;
+        }
+        let mut r = Vec::with_capacity(both.len() * CELLS);
+        for &i in &both {
+            // each frame is normalised first, so a brighter or contrastier copy moves the same way
+            let f = v.frame(i);
+            let mf = f.iter().map(|&x| x as f32).sum::<f32>() / CELLS as f32;
+            let mm = mean.iter().sum::<f32>() / CELLS as f32;
+            for (k, &x) in f.iter().enumerate() {
+                r.push((x as f32 - mf) - (mean[k] - mm));
+            }
+        }
+        r
+    };
+    let (ra, rb) = (residual(a), residual(b));
+    let sd = |r: &[f32]| (r.iter().map(|x| x * x).sum::<f32>() / r.len() as f32).sqrt();
+    let (sa, sb) = (sd(&ra), sd(&rb));
+    if sa < 1e-3 || sb < 1e-3 {
+        return (0.0, sa, sb);
+    }
+    let dot: f32 = ra.iter().zip(&rb).map(|(x, y)| x * y).sum::<f32>() / ra.len() as f32;
+    (dot / (sa * sb), sa, sb)
 }

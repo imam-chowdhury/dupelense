@@ -45,6 +45,7 @@ impl GroupView {
             } else {
                 match self.verification {
                     Some(Verification::ByteIdentical) => ("Verified identical", false),
+                    Some(Verification::VerifiedEarlier) => ("Verified identical (earlier scan)", false),
                     _ => ("Matched by fingerprint only", true),
                 }
             };

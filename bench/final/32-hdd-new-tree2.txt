@@ -1,0 +1,17 @@
+# dir=D:\dl-bench2 similar=false io_threads=4 (auto would be 4) rotational=Some(true)
+first_scan	run=1	97.911s	files=122027	exact_groups=15907	similar_groups=0	bytes_read=7325745797	hashed_fresh=112477	unreadable=0	docs_read=0	audio_read=0	video_read=0
+  phase Enumerate	3.551s
+  phase Reconcile	0.934s
+  phase Identify	61.026s
+  phase PartialHash	22.090s
+  phase FullHash	8.283s
+  phase Verify	2.025s
+  phase Finalize	0.000s
+cached_rescan	run=1	18.563s	files=122027	exact_groups=15907	similar_groups=0	bytes_read=0	hashed_fresh=0	unreadable=0	docs_read=0	audio_read=0	video_read=0
+  phase Enumerate	14.269s
+  phase Reconcile	0.843s
+  phase Identify	1.875s
+  phase PartialHash	0.506s
+  phase FullHash	0.438s
+  phase Verify	0.624s
+  phase Finalize	0.000s

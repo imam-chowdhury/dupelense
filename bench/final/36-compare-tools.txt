@@ -1,0 +1,26 @@
+# Three duplicate finders on the same data (2026-10-16). Machine: i7-12700K, Windows 11, data on the hard disk D: (Toshiba DT01ACA100),
+# 18,179 files / 2.2 GB of every kind made by tools/gen-bench-tree.py (15,000 small, 800 medium, 10 big, 2,369 planted copies),
+# file cache warm. 3 rounds, order rotated every round, median reported. DupeLens: engine benchmark (examples/bench.exe --all),
+# index on C: as in the app, includes byte-by-byte verification; fclones: 'fclones group <dir>' (rescan: --cache, cache filled first);
+# Czkawka: 'czkawka_cli dup -d <dir> -m 1 -H' (rescan: with its default cache, filled first). fclones and Czkawka times include
+# starting the program (tens of ms); DupeLens' do not. Downloads: fclones-0.35.0-windows-x86_64.zip and windows_czkawka_cli.exe
+# (sha256 matches GitHub's digest) from the projects' GitHub release pages; deleted after the test.
+# An earlier run with DupeLens' index on the hard disk (not what the app does) took 2-5 s per first scan: SQLite writes on a hard disk.
+
+tool           round first rescan groups verify      
+----           ----- ----- ------ ------ ------      
+DupeLens 0.8.0     1 1.123  0.362   2369 byte by byte
+fclones 0.35.0     1  1.44   1.62   2369 hash only   
+Czkawka 12.0.2     1  0.85   1.01   2369 hash only   
+fclones 0.35.0     2  1.62   1.65   2369 hash only   
+Czkawka 12.0.2     2  0.74   0.78   2369 hash only   
+DupeLens 0.8.0     2 1.078  0.361   2369 byte by byte
+Czkawka 12.0.2     3  1.04   0.75   2369 hash only   
+DupeLens 0.8.0     3 1.053  0.523   2369 byte by byte
+fclones 0.35.0     3  1.48   1.69   2369 hash only   
+
+
+
+DupeLens 0.8.0   first scan median   1.08 s   rescan median   0.36 s   groups 2369   (byte by byte)
+fclones 0.35.0   first scan median   1.48 s   rescan median   1.65 s   groups 2369   (hash only)
+Czkawka 12.0.2   first scan median   0.85 s   rescan median   0.78 s   groups 2369   (hash only)

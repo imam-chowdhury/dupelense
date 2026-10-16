@@ -1,0 +1,4 @@
+﻿scan 1: Scanned your folders (6 files) in 0.0 s. 3 exact groups found (176.8 KB can be freed). Since the last scan: 6 new, 0 changed, 0 renamed, 0 gone. 707.2 KB read from disk.
+scan 1 badges: Verified identical | Verified identical
+scan 2: Scanned your folders (6 files) in 0.0 s. 3 exact groups found (176.8 KB can be freed). 3 groups had been compared byte by byte in an earlier scan and had not changed, so they were not read again (each file is re-read before it is removed). Since the last scan: 0 new, 0 changed, 0 renamed, 0 gone. 0 bytes read from disk.
+scan 2 badges: Verified identical (earlier scan) | Verified identical (earlier scan)

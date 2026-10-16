@@ -203,6 +203,64 @@ Not measured: libraries of thousands of videos, long films (a 2-hour 4K film nee
 such files are slower per file), network drives, hard disks (seeking inside many files is slower there), videos from phones with variable
 frame rates, interlaced or 10-bit video, and speed relative to other tools.
 
+## Exact duplicates, v0.8.0 against v0.7.1 (measured 2026-10-16)
+
+Same machine. Both engines were run on the same data in the same cache state (`bench\bench-baseline-0.7.1.exe` is the 0.7.1
+engine kept for this comparison). Raw output: `bench\final\29` (0.7.1 cold), `bench\final\31` (SSD), `bench\final\33-34` (hard disk), `bench\final\30` (read order).
+
+**SSD**, 10,000 pictures (563 MB, 1,260 groups), warm cache, median of 5:
+
+| | v0.7.1 | v0.8.0 |
+|---|---|---|
+| first scan | 0.986 s | **0.833 s** (-16 %) |
+| rescan, nothing changed | 0.305 s, 237 MB read | **0.207 s, 0 bytes read** (-32 %) |
+
+**Hard disk**, 122,027 files of every kind (18.2 GB, 15,907 planted copies), "all file types", data in the file cache:
+
+| | v0.7.1 | v0.8.0 |
+|---|---|---|
+| first scan | 29.8 s, 11.4 GB read | **22.1 s, 7.3 GB read** (-26 % time, -36 % bytes) |
+| of which: identifying candidates | 10.2 s | 3.7 s |
+| rescan, nothing changed | 8.1 s, 4.7 GB read | **5.9 s, 0 bytes read** |
+| of which: listing + index | 4.1 s | 1.7 s |
+| groups | 15,907 | 15,907 (the planted ones) |
+
+Where it comes from: the folder listing returns every file's identity on local NTFS drives, so files are not opened just to identify
+them (on hard disks they are still asked where they lie, now in file-number order); duplicates are hashed and compared in one read
+(side by side) instead of two; rescans do not read groups proven identical earlier; unchanged files are marked seen in one statement.
+
+**Cold hard disk.** With nothing in the cache, 0.7.1 needed **702 s** for the same tree (`bench\final\29`): 123 s identifying,
+540 s reading the start of 112,000 small files at about 4.8 ms each. That cost is the disk's rotation and seek time per file, and no
+program can avoid it without reading the disk's raw sectors (which needs administrator rights). What v0.8.0 changes there: 36 % fewer
+bytes, the identification in file-number order, and 16 small reads waiting at a time instead of 4 for the quick fingerprints, which in
+a controlled cold-read test reads 218 instead of 165 small files per second (`bench\final\30-cold-io-order.txt`; the same test showed that
+file-number order is no substitute for true disk order: 134 files/s). A cold end-to-end run of v0.8.0 could not be compared fairly:
+Windows keeps recently written files in memory and cannot be told to forget them without administrator rights, and the fresh trees
+written for the comparison were partly cached (v0.8.0 on one 97.9 s, v0.7.1 on a fully cached one 29.8 s - a comparison of caches, not
+of programs; both kept in `bench\final\32-33`).
+
+Network shares (D-034): identities now come from the listing there too. On the owner's NAS listing 30,000 files with their numbers took
+5.1 s (0.17 ms per file) while opening a file to identify it costs 3.2 ms, so each candidate file is about 3 ms cheaper; a full scan of
+a large NAS folder was not run (it would read many of the owner's photos). Not measured: USB disks, SSD cold cache, more than 122,000 files.
+
+## Against other duplicate finders (v0.8.0, measured 2026-10-16)
+
+One small, controlled comparison, not a general ranking. Same machine, same data on the hard disk D: (18,179 files / 2.2 GB of every
+kind, 2,369 planted copies, file cache warm), 3 rounds in rotating order, median. Raw output and exact command lines:
+`bench\final\36-compare-tools.txt`.
+
+| | first scan | rescan, nothing changed | groups found | how groups are confirmed |
+|---|---|---|---|---|
+| DupeLens 0.8.0 | 1.08 s | **0.36 s** | 2,369 (all planted) | byte-for-byte comparison |
+| Czkawka 12.0.2 (CLI) | **0.85 s** | 0.78 s | 2,369 (all planted) | hash only |
+| fclones 0.35.0 | 1.48 s | 1.65 s | 2,369 (all planted) | hash only |
+
+Reading it honestly: all three are exact on this set. Czkawka is the fastest on a first scan, by about 0.2 s; DupeLens is second while
+being the only one that compares the bytes of every group (a hash match is not a proof) and that keeps an index (which is what makes its
+rescans the fastest: 2x Czkawka, 4.6x fclones, and nothing at all is read). The other programs' times include starting the program
+(tens of milliseconds); DupeLens' do not. Not compared: cold disks, network shares, huge trees, similar-file features, dupeGuru (GUI
+only, last release 2022).
+
 ## Reproduce
 
 `tools\run-final-benchmarks.ps1` (everything), or the individual scripts `bench-engine.ps1`, `bench-app.ps1`,

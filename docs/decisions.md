@@ -225,3 +225,55 @@ D-031 (2026-10-16) Starting clean: results are no longer remembered by default (
     full re-read); protected folders, excluded folders and the Settings page are kept on purpose (they are safety settings).
   - The index of file fingerprints ("Index: N files remembered") is not the results and stays: it is what makes a second scan fast.
   - Why not "forget everything": with the index a rescan reads almost nothing (cached rescans in performance-report.md); without it every scan would start from zero.
+
+D-032 (2026-10-16) Video matching made exact (v0.8.0): what was wrong and what replaced it.
+  - Found by new tests: (1) a video file that changed (new size or time) kept its old video fingerprint, because the "file changed"
+    reset in the index did not clear the video columns (and "re-read every file" did not either); a replaced video could be grouped by
+    its old content. Fixed, with a regression test (`a_video_replaced_by_another_video_is_looked_at_again`, which fails on 0.7.1).
+    Renames now also keep what was learned about text, sound and video (they were recomputed before).
+    (2) `-skip_loop_filter all`, used to decode faster, leaves the deblocking filter out of reference frames, so later frames of a GOP
+    drift, differently for every encode: copies scored as low as 0.68 per frame. Without it the same frames correlate 0.999+. Removed
+    (`-skip_frame noref` stays: it skips only frames nothing else depends on and changed no correlation). Fingerprint version vid3.
+    (3) The hardest real case: different moments of one recording (a talking head in a fixed room, cut into 10 s segments,
+    `tools/gen-video-segments.py`): 17 of 120 pairs matched, one at 100 %, because 16 x 16 pictures of the same room look the same.
+  - Fix for (3): besides "do the frames look the same", two videos must MOVE the same way. `motion_match` subtracts each video's
+    average frame (the room) from its frames and correlates what is left (the person). Measured on real footage
+    (`bench/final/28-video-real-segments.txt`): copies 0.90-1.00, different moments of the same scene at most 0.31; the limit is 0.7.
+    Videos that hardly move (motion under 2 grey levels: a still picture with music, a slide) cannot be told apart by their pictures,
+    so they match only when every frame is practically identical (0.985) AND the lengths agree to 0.3 s.
+  - Result: real segments 48/48 copies found, 0/120 wrong; synthetic library 60/60 families, 0/4,950 wrong; 220 videos in 35-36 s.
+  - Rejected on the way: ignoring the worst-fitting cells of each thumbnail to tolerate logos (made 7 of 4,950 unrelated pairs match).
+
+D-033 (2026-10-16) Exact duplicates: fewer file opens, one read per duplicate, rescans that read nothing (v0.8.0).
+  - Measured first (`bench/final/29-hdd-baseline-0.7.1.txt`): on a cold hard disk with 122,027 files (18.2 GB) 0.7.1 needed 702 s:
+    123 s to open every candidate once for its identity and disk position, 540 s to read the start of 112,000 small files (about 4.8 ms
+    each, the disk's rotation and seek time), 36 s for full hashes and byte comparison. A cached rescan read 4.7 GB again, because
+    every duplicate group was compared byte by byte on every scan.
+  - Folder listing with identities (`identity::list_dir_with_ids`): on local NTFS drives each folder is read with
+    GetFileInformationByHandleEx(FileIdExtdDirectoryInfo) in 64 KB batches, which returns every file's NTFS file number with its name,
+    size, time and attributes. The file number is the identity the per-file open used to provide (test `listing.rs` checks both agree,
+    including hard links and paths over 260 characters), so on SSDs no candidate is opened just to identify it. Network shares,
+    FAT/exFAT, ReFS (128-bit numbers) and any error fall back to the ordinary listing and the old per-file identification.
+    Accuracy gain: every scan now sees the identity, so a file replaced by another one with the same size and time (copied over it
+    with its date kept) is noticed and read again; before, the identity was only learned once.
+  - Hard disks still ask each candidate where it lies (reading in disk order is 1.6x faster than in identity order,
+    `bench/final/30-cold-io-order.txt`), but now in file-number order, so the file records come off the master file table in order.
+  - Proofs (`files.vfy_group`, schema v9): files found byte-for-byte identical get a proof number, cleared whenever a file changes
+    (size, time, identity) or "re-read every file" is used. A rescan does not read a proven, unchanged group; a new copy is compared
+    with one member. Such groups are labelled `VerifiedEarlier` ("Verified identical (earlier scan)"), and removal re-reads every file
+    of them against the kept copy first (only groups compared in this scan skip that), so the speed-up never weakens a deletion.
+  - Side-by-side reading (`hashing::lockstep`): same-size large files with the same quick fingerprint (up to 16, 4 MiB of buffers)
+    are read together chunk by chunk, hashed and compared at once; files equal to the end are proven identical with ONE read each.
+    Files that differ are still read to the end so their hash is kept for later scans. Larger groups and groups with a cached hash
+    use the old hash-then-compare path.
+
+D-034 (2026-10-16) Identities on network shares, and a guard against wrong file numbers (v0.8.0).
+  - Guard: a file's hash is handed to its other names (hard links) only when the file number AND the size AND the modification time
+    agree (store `set_quick`/`set_full`, and the "hash once per physical file" rules of the scan). Hard links always share size and time;
+    two different files that a file system or a NAS gave the same number almost never do. Before, a duplicated number could have made a
+    different file of the same size look identical without being read. A folder whose listing shows one number for names of different
+    size or time is not trusted at all (its files are identified one by one).
+  - Network shares now take identities from the listing too. The owner's NAS does not support FileIdExtdDirectoryInfo (error 87), so the
+    listing falls back to FileIdBothDirectoryInfo (same numbers; test `listing.rs` checks both agree locally). Checked read-only on the
+    NAS (`examples/idprobe.rs`): 30,000 files in 1,318 folders listed in 5.1 s, every file numbered, no number shared, and 2,000 of 2,000
+    sampled files gave the same number when opened. Opening a file there costs 3.2 ms, so every candidate saves about 3 ms.

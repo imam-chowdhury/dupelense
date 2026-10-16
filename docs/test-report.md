@@ -1,7 +1,7 @@
 ﻿# Test report
 
 Run: `cargo test --release --workspace` on the shipped configuration (static CRT). Raw output: `bench\final\01-cargo-test.txt`.
-Result (v0.7.0): **103 passed, 0 failed**. Fixtures are generated on the fly by `fixture-gen`, whose ground
+Result (v0.8.0): **115 passed, 0 failed**. Fixtures are generated on the fly by `fixture-gen`, whose ground
 truth is derived *by construction* and shares no code with the detector.
 
 ## Automated tests
@@ -78,6 +78,10 @@ identical to the engine's result (`bench\final\02-engine-matrix.txt`). Similarit
 | Video in real codecs (v0.7.0, needs FFmpeg) | 2 end-to-end tests: one video rendered once and re-encoded as H.264 720p, H.264 360p crf 36, HEVC in MKV, VP9 in WebM, MPEG-4 in AVI, brightness and contrast changed, a semi-transparent watermark in a corner and the original lands in one group (weakest link 100 %); two other videos of the same length, a 2 s clip and a damaged file are not grouped and are counted; a rescan decodes nothing; a missing FFmpeg gives one clear message and no groups. Skipped when FFmpeg is not installed |
 | Similar video in the app (v0.7.0) | six videos (three forms of one, two of another, one unrelated): "Similar files, 2", "Same video · different file / About 100 % of the picture is the same", frames shown on the cards and in the compare view, the summary says "2 groups of the same video (6 videos watched)" (`bench\final\26-video-ui-test.txt`, screenshots 68-71) |
 | Starting clean (v0.7.1) | real app, three exact copies of a picture: scan -> "Exact duplicates, 1"; *Clear results* -> list empty and "No exact duplicates to show"; scan again, close, start again with the default setting -> nothing restored and no last-session banner; with "Remember results" on -> restored with the banner, *Clear results* in the banner empties it and a restart stays empty; *Start fresh* after a scan -> no results, no folders, Start scan disabled (`bench\final\27-reset-ui-test.txt`, screenshots 72-74) |
+| Proofs and one-read duplicates (v0.8.0) | 6 tests (`proofs.rs`): an unchanged rescan reads 0 bytes and labels every group `VerifiedEarlier`; a rewritten file and a new copy are compared again with one member of their group; "re-read every file" forgets every proof; a copy changed with its date put back stays "verified earlier" (so removal re-reads it) and is dropped by a full re-read; side-by-side reading finds exactly the identical files (last-byte and early differences split off) and gives every file its full hash; a first scan reads each large duplicate once (under 8 MB where hash-then-compare read about 13 MB) |
+| Fast folder listing (v0.8.0) | 3 tests (`listing.rs`): the listing with file numbers equals the ordinary listing (names incl. Unicode, sizes, times, folders, 600 entries over several batches), its numbers equal the identities from opening the files, hard links share one number, folders deeper than 260 characters are listed; the older listing used for network shares (FileIdBothDirectoryInfo) gives the same entries and numbers |
+| Video, exactness (v0.8.0) | 3 more unit tests (two moments of one scene are not the same video although every frame looks alike; a still picture with another length is another video) and a regression test for a video file replaced by another one; real-footage segments `bench\final\28-video-real-segments.txt`: 48/48 copies, 0/120 different moments |
+| Verified earlier in the app (v0.8.0) | real app, three pairs of copies: first scan "Verified identical", 707 KB read; second scan "Verified identical (earlier scan)", 0 bytes read, and the summary says the groups were not read again and are re-read before removal (`bench\final\35-proof-ui-test.txt`, screenshot 75) |
 | Document benchmark (v0.5.0) | 2,002 documents in 1.7 s, 503 groups as planted (`bench\final\22`, `performance-report.md`) |
 | 100,000-group synthetic list | loads, scrolls, applies a rule; see performance report for latencies |
 

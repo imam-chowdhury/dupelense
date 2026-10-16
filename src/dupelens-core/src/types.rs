@@ -213,6 +213,9 @@ pub enum Verification {
     ByteIdentical,
     /// Grouped by a full-content hash computed or cached earlier; contents were not re-compared.
     HashOnly,
+    /// Proven byte-for-byte identical in an earlier scan and unchanged since (no member's size, time or identity changed, which would
+    /// have cleared the proof). Not re-read by this scan; every file is re-read against the kept copy right before it is removed.
+    VerifiedEarlier,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -306,6 +309,8 @@ pub struct ScanStats {
     pub audio_unsupported: u64,
     /// Tracks that could not be read.
     pub audio_failed: u64,
+    /// Exact groups that were proven identical in an earlier scan and did not have to be read again.
+    pub groups_proven_earlier: u64,
     /// Videos that were fingerprinted.
     pub video_read: u64,
     /// Videos shorter than the minimum length.

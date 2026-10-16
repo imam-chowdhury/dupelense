@@ -73,7 +73,9 @@ Nobody can honestly say "the best" without a public comparison. Proposal:
 * Same machine, same data sets (this repository's generated trees plus a real photo/video library), cold and warm cache.
 * Compare against Czkawka, fclones, dupeGuru and AllDup (the closest tools) on: time to first result, total time, bytes read, peak
   memory, and **false positives / false negatives against known ground truth** (the generated sets have exact truth manifests).
-* Publish the raw numbers next to the claim. If another tool wins a category, say so; the product claim can then be "fastest for
+* Publish the raw numbers next to the claim.
+* First result (v0.8.0, `performance-report.md`): on one 18,000-file set DupeLens, Czkawka and fclones all found every planted copy;
+  Czkawka was fastest on the first scan (0.85 s against 1.08 s), DupeLens on rescans (0.36 s against 0.78 s and 1.65 s). If another tool wins a category, say so; the product claim can then be "fastest for
   X" instead of an unprovable "best".
 
 ## 6. Suggested order and effort

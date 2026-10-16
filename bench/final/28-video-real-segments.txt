@@ -1,0 +1,20 @@
+﻿different segments seg001 ~ seg011: 83%
+different segments seg002 ~ seg006: 67%
+different segments seg002 ~ seg008: 92%
+different segments seg003 ~ seg004: 92%
+different segments seg003 ~ seg005: 100%
+different segments seg003 ~ seg006: 92%
+different segments seg003 ~ seg007: 58%
+different segments seg003 ~ seg008: 75%
+different segments seg004 ~ seg005: 92%
+different segments seg004 ~ seg006: 58%
+different segments seg004 ~ seg007: 58%
+different segments seg004 ~ seg008: 67%
+different segments seg005 ~ seg006: 67%
+different segments seg005 ~ seg007: 58%
+different segments seg005 ~ seg008: 67%
+different segments seg006 ~ seg008: 50%
+different segments seg009 ~ seg011: 58%
+copies found at 75%: 48 of 48 (lowest score 100%)
+different segments at 50%+: 17 of 120 (highest score 100%)
+frame correlation, copies: lowest 0.9490, 1st percentile 0.9868 (n=576); different segments: highest 0.9993, 99th percentile 0.9983 (n=1440)
