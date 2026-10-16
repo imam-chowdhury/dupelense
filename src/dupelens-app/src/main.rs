@@ -296,7 +296,9 @@ fn spawn_preview_worker(rx: Receiver<PreviewReq>, latest: Arc<[AtomicU64; 3]>, u
 
 fn friendly_error(e: &dupelens_core::Error) -> String {
     let m = e.to_string();
-    if m.contains("cut off") {
+    if m.contains("HEIF Image Extensions") {
+        "Windows cannot show this HEIC/AVIF picture yet. Install Microsoft's free \"HEIF Image Extensions\" and \"HEVC Video Extensions\" (AVIF: \"AV1 Video Extension\") from the Microsoft Store, then open DupeLens again. Exact copies are found either way.".into()
+    } else if m.contains("cut off") {
         "The file data is incomplete or empty; it looks damaged.".into()
     } else if m.contains("cannot be decoded") {
         "This format cannot be previewed (the file is still compared byte by byte).".into()

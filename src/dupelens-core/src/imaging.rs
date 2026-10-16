@@ -20,7 +20,8 @@ fn img_err(path: &Path, e: impl std::fmt::Display) -> Error {
 }
 
 pub fn is_decodable(path: &Path) -> bool {
-    matches!(
+    crate::heic::supports(path)
+        || matches!(
         path.extension().and_then(|e| e.to_str()).map(|e| e.to_ascii_lowercase()).as_deref(),
         Some("jpg" | "jpeg" | "jpe" | "jfif" | "png" | "gif" | "bmp" | "tif" | "tiff" | "webp")
     )
@@ -28,6 +29,9 @@ pub fn is_decodable(path: &Path) -> bool {
 
 /// Read only the header: (width, height) before EXIF orientation.
 pub fn dimensions(path: &Path) -> Result<(u32, u32)> {
+    if crate::heic::supports(path) {
+        return crate::heic::dimensions(path).map_err(|e| img_err(path, e));
+    }
     let r = ImageReader::open(path).map_err(|e| Error::io(path, e))?.with_guessed_format().map_err(|e| Error::io(path, e))?;
     r.into_dimensions().map_err(|e| img_err(path, e))
 }
@@ -103,6 +107,9 @@ fn decode_jpeg_scaled(path: &Path, min_side: u16) -> Result<Scaled> {
 
 /// Decode with limits and apply the EXIF orientation so pixels are upright.
 pub fn decode_oriented(path: &Path) -> Result<DynamicImage> {
+    if crate::heic::supports(path) {
+        return heic_image(path, None);
+    }
     if !is_decodable(path) {
         return Err(img_err(path, "this format cannot be decoded by this build"));
     }
@@ -203,7 +210,21 @@ pub fn gray32(img: &DynamicImage) -> GrayImage {
     img.thumbnail_exact(32, 32).to_luma8()
 }
 
+/// A HEIC/HEIF/AVIF picture, upright, longest side at most `max_side`.
+fn heic_image(path: &Path, max_side: Option<u32>) -> Result<DynamicImage> {
+    let (w, h, px) = crate::heic::decode(path, max_side).map_err(|e| img_err(path, e))?;
+    image::RgbaImage::from_raw(w, h, px).map(DynamicImage::ImageRgba8).ok_or_else(|| img_err(path, "the decoded picture has the wrong size"))
+}
+
 pub fn analyze(path: &Path) -> Result<ImageInfo> {
+    if crate::heic::supports(path) {
+        // decoded small (the signature needs 32 x 32), the size of the picture itself from the header
+        let img = heic_image(path, Some(256))?;
+        let (w, h) = crate::heic::dimensions(path).map_err(|e| img_err(path, e))?;
+        let g = gray32(&img);
+        let (dhash, ahash, sig) = signature_from_gray(g.as_raw());
+        return Ok(ImageInfo { width: w, height: h, dhash, ahash, sig });
+    }
     if is_jpeg_ext(path) {
         if let Ok(s) = decode_jpeg_scaled(path, 64) {
             let g = gray32(&s.img);
@@ -242,6 +263,9 @@ pub fn correlation(a: &[u8], b: &[u8]) -> f32 {
 
 /// Scaled, oriented RGBA thumbnail whose longest side is at most `max_side`.
 pub fn thumbnail_rgba(path: &Path, max_side: u32) -> Result<(u32, u32, Vec<u8>)> {
+    if crate::heic::supports(path) {
+        return crate::heic::decode(path, Some(max_side)).map_err(|e| img_err(path, e));
+    }
     if is_jpeg_ext(path) {
         if let Ok(s) = decode_jpeg_scaled(path, max_side.min(u16::MAX as u32) as u16) {
             let t = s.img.thumbnail(max_side, max_side).to_rgba8();

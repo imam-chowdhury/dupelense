@@ -1,6 +1,288 @@
-   Compiling dupelens-core v0.8.0 (C:\Users\ihc\Documents\Clone PictureEcho\src\dupelens-core)
-   Compiling fixture-gen v0.8.0 (C:\Users\ihc\Documents\Clone PictureEcho\src\fixture-gen)
+   Compiling libm v0.2.16
+   Compiling smallvec v1.16.3
+   Compiling log v0.4.34
+   Compiling portable-atomic v1.15.0
+   Compiling num-traits v0.2.19
+   Compiling critical-section v1.2.0
+   Compiling hashbrown v0.17.1
+   Compiling syn v3.0.9
+   Compiling syn v2.0.119
+   Compiling bitflags v2.13.2
+   Compiling windows-sys v0.61.2
+   Compiling getrandom v0.2.17
+   Compiling stable_deref_trait v1.2.1
+   Compiling icu_properties_data v2.3.0
+   Compiling icu_locale_fallback_data v2.3.0
+   Compiling icu_normalizer_data v2.3.0
+   Compiling writeable v0.6.4
+   Compiling serde_core v1.0.229
+   Compiling zopfli v0.8.4
+   Compiling rand_core v0.6.4
+   Compiling png v0.18.1
+   Compiling icu_decimal_data v2.3.0
+   Compiling litemap v0.8.3
+   Compiling windows-link v0.2.1
+   Compiling memchr v2.8.3
+   Compiling arrayvec v0.7.8
+   Compiling simd-adler32 v0.3.10
+   Compiling memoffset v0.9.1
+   Compiling pulldown-cmark v0.13.4
+   Compiling unicode-segmentation v1.13.3
+   Compiling adler2 v2.0.1
+   Compiling crc32fast v1.5.2
+   Compiling unicode-xid v0.2.6
+   Compiling indexmap v2.14.2
+   Compiling hashlink v0.12.2
+   Compiling cfg-if v1.0.5
+   Compiling once_cell v1.21.4
+   Compiling convert_case v0.10.0
+   Compiling foldhash v0.2.0
+   Compiling miniz_oxide v0.9.1
+   Compiling windows-result v0.4.1
+   Compiling windows-strings v0.5.1
+   Compiling heck v0.5.0
+   Compiling slotmap v1.1.1
+   Compiling float-cmp v0.9.0
+   Compiling utf8_iter v1.0.4
+   Compiling rusqlite v0.40.2
+   Compiling strict-num v0.1.1
+   Compiling miniz_oxide v0.8.9
+   Compiling polycool v0.4.0
+   Compiling fdeflate v0.3.7
+   Compiling flate2 v1.1.10
+   Compiling arrayref v0.3.9
+   Compiling windows-threading v0.2.1
+   Compiling kurbo v0.13.1
+   Compiling zip v9.0.3
+   Compiling winnow v1.0.4
+   Compiling zune-core v0.5.3
+   Compiling tinyvec v1.13.3
+   Compiling siphasher v1.0.4
+   Compiling byteorder-lite v0.1.0
+   Compiling zune-jpeg v0.5.15
+   Compiling simplecss v0.2.2
+   Compiling roxmltree v0.21.1
+   Compiling svgtypes v0.16.1
+   Compiling num-integer v0.1.47
+   Compiling num-complex v0.4.6
+   Compiling moxcms v0.8.1
+   Compiling euclid v0.20.14
+   Compiling toml_parser v1.1.5+spec-1.1.0
+   Compiling fontdb v0.24.0
+   Compiling primal-check v0.3.4
+   Compiling transpose v0.2.3
+   Compiling toml_datetime v1.1.2+spec-1.1.0
+   Compiling rustfft v6.4.1
+   Compiling xmlwriter v0.1.0
+   Compiling weezl v0.1.12
+   Compiling data-url v0.3.2
+   Compiling unicode-script v0.5.8
+   Compiling color_quant v1.1.0
+   Compiling pico-args v0.5.0
+   Compiling unicode-vo v0.1.0
+   Compiling quick-error v2.0.1
+   Compiling unicode-bidi v0.3.18
+   Compiling base64 v0.23.1
+   Compiling imagesize v0.15.0
+   Compiling image-webp v0.2.4
+   Compiling gif v0.14.2
+   Compiling crossbeam-utils v0.8.23
+   Compiling parlance v0.1.1
+   Compiling memmap2 v0.9.11
+   Compiling linebender_resource_handle v0.1.1
+   Compiling cfg_aliases v0.2.2
+   Compiling unicase v2.10.0
+   Compiling equivalent v1.0.2
+   Compiling crossbeam-epoch v0.9.21
+   Compiling toml_writer v1.1.3+spec-1.1.0
+   Compiling allocator-api2 v0.2.21
+   Compiling htmlparser v0.2.1
+   Compiling uuid v1.28.0
+   Compiling euclid v0.22.14
+   Compiling field-offset v0.3.6
+   Compiling crossbeam-deque v0.8.8
+   Compiling hashbrown v0.16.1
+   Compiling accesskit v0.24.1
+   Compiling toml_edit v0.25.17+spec-1.1.0
+   Compiling windows_x86_64_msvc v0.52.6
+   Compiling icu_segmenter_data v2.3.0
+   Compiling thiserror v2.0.21
+   Compiling synstructure v0.14.0
+   Compiling lyon_geom v1.0.19
+   Compiling proc-macro-crate v3.5.0
+   Compiling rayon-core v1.13.0
+   Compiling zmij v1.0.23
+   Compiling pxfm v0.1.30
+   Compiling windows_x86_64_msvc v0.53.1
+   Compiling rspolib v0.1.2
+   Compiling either v1.19.0
+   Compiling percent-encoding v2.3.2
+   Compiling unicode-width v0.2.2
+   Compiling form_urlencoded v1.2.2
+   Compiling lyon_path v1.0.19
+   Compiling serde_json v1.0.154
+   Compiling tracing-core v0.1.36
+   Compiling hashbrown v0.14.5
+   Compiling i-slint-compiler v1.18.1
+   Compiling rustc-hash v1.1.0
+   Compiling natord v1.0.9
+   Compiling pin-project-lite v0.2.17
+   Compiling anstyle v1.0.14
+   Compiling lazy_static v1.5.1
+   Compiling itoa v1.0.18
+   Compiling countme v3.0.1
+   Compiling raw-window-handle v0.6.2
+   Compiling unicode-linebreak v0.1.5
+   Compiling zeno v0.3.3
+   Compiling yazi v0.2.1
+   Compiling text-size v1.1.1
+   Compiling annotate-snippets v0.12.16
+   Compiling tracing v0.1.44
+   Compiling rayon v1.12.0
+   Compiling windows-targets v0.52.6
+   Compiling rowan v0.17.0
+   Compiling itertools v0.15.0
+   Compiling winit v0.30.13
+   Compiling dpi v0.1.2
+   Compiling by_address v1.2.1
+   Compiling typed-index-collections v3.5.0
+   Compiling pin-utils v0.1.1
+   Compiling smol_str v0.3.6
+   Compiling spin_on v0.1.1
+   Compiling windows-targets v0.53.5
+   Compiling windows-sys v0.52.0
+   Compiling lyon_algorithms v1.0.21
+   Compiling accesskit_consumer v0.38.0
+   Compiling clru v0.6.3
+   Compiling taffy v0.10.1
+   Compiling chrono v0.4.45
+   Compiling slab v0.4.12
+   Compiling error-code v3.4.0
+   Compiling pin-weak v1.1.0
+   Compiling windows-implement v0.60.2
+   Compiling windows-interface v0.59.3
+   Compiling zerocopy-derive v0.8.62
+   Compiling curve25519-dalek-derive v0.1.1
+   Compiling derive_more-impl v2.1.1
+   Compiling strum_macros v0.28.0
+   Compiling snafu-derive v0.8.9
+   Compiling num_enum_derive v0.7.6
+   Compiling pin-project-internal v1.1.13
+   Compiling smol_str v0.2.2
+   Compiling windows-core v0.62.2
+   Compiling curve25519-dalek v4.1.3
+   Compiling static_assertions v1.1.0
+   Compiling bytemuck_derive v1.12.1
+   Compiling zerofrom-derive v0.1.8
+   Compiling yoke-derive v0.8.4
+   Compiling thiserror-impl v2.0.21
+   Compiling displaydoc v0.2.7
+   Compiling zerovec-derive v0.11.6
+   Compiling windows-future v0.3.2
+   Compiling windows-collections v0.3.2
+   Compiling windows-numerics v0.3.1
+   Compiling bytemuck v1.25.2
+   Compiling zerocopy v0.8.62
+   Compiling serde_derive v1.0.229
+   Compiling realfft v3.5.0
+   Compiling ed25519-dalek v2.2.0
+   Compiling windows v0.62.2
+   Compiling zerofrom v0.1.8
+   Compiling symphonia-core v0.6.1
+   Compiling rubato v0.16.2
+   Compiling font-types v0.12.6
+   Compiling yoke v0.8.3
+   Compiling lopdf v0.42.0
+   Compiling zerovec v0.11.8
+   Compiling zerotrie v0.2.5
+   Compiling tiny-skia-path v0.12.0
+   Compiling rusty-chromaprint v0.3.0
+   Compiling tempfile v3.27.0
+   Compiling read-fonts v0.41.0
+   Compiling tinystr v0.8.4
+   Compiling potential_utf v0.1.6
+   Compiling icu_locale_core v2.3.0
+   Compiling icu_collections v2.3.0
+   Compiling tiny-skia v0.12.0
+   Compiling rgb v0.8.53
+   Compiling fixed_decimal v0.7.2
+   Compiling icu_provider v2.3.1
+   Compiling symphonia-metadata v0.6.1
+   Compiling symphonia-codec-pcm v0.6.1
+   Compiling symphonia-bundle-mp3 v0.6.1
+   Compiling symphonia-codec-adpcm v0.6.1
+   Compiling icu_locale_fallback v2.3.0
+   Compiling symphonia-common v0.6.1
+   Compiling symphonia-format-riff v0.6.1
+   Compiling serde v1.0.229
+   Compiling icu_properties v2.3.0
+   Compiling icu_decimal v2.3.0
+   Compiling symphonia-format-isomp4 v0.6.1
+   Compiling symphonia-codec-aac v0.6.1
+   Compiling symphonia-codec-alac v0.6.1
+   Compiling symphonia-format-ogg v0.6.1
+   Compiling symphonia-format-mkv v0.6.1
+   Compiling symphonia-format-caf v0.6.1
+   Compiling symphonia-codec-vorbis v0.6.1
+   Compiling symphonia-bundle-flac v0.6.1
+   Compiling icu_normalizer v2.3.0
+   Compiling symphonia v0.6.1
+   Compiling idna_adapter v1.2.2
+   Compiling snafu v0.8.9
+   Compiling idna v1.1.0
+   Compiling const-field-offset-macro v0.2.1
+   Compiling derive_more v2.1.1
+   Compiling url v2.5.8
+   Compiling icu_segmenter v2.3.0
+   Compiling const-field-offset v0.2.1
+   Compiling parley_data v0.11.1
+   Compiling lyon_extra v1.1.0
+   Compiling half v2.7.1
+   Compiling image v0.25.10
+   Compiling strum v0.28.0
+   Compiling num_enum v0.7.6
+   Compiling vtable-macro v0.5.0
+   Compiling tiff v0.11.3
+   Compiling pin-project v1.1.13
+   Compiling i-slint-core-macros v1.18.1
+   Compiling sys-locale v0.3.2
+   Compiling cursor-icon v1.2.0
+   Compiling vtable v0.5.0
+   Compiling keyboard-types v0.7.0
+   Compiling clipboard-win v5.4.1
+   Compiling windows-sys v0.60.2
+   Compiling i-slint-backend-winit v1.18.1
+   Compiling serde_spanned v1.1.2
+   Compiling toml v1.1.8+spec-1.1.0
+   Compiling muda v0.19.3
+   Compiling arboard v3.6.1
+   Compiling webbrowser v1.2.4
+   Compiling softbuffer v0.4.8
+   Compiling scoped-tls-hkt v0.1.5
+   Compiling imgref v1.12.3
+   Compiling winresource v0.1.34
+   Compiling rfd v0.17.2
+   Compiling pdf-extract v0.12.1
+   Compiling skrifa v0.44.0
+   Compiling harfrust v0.12.0
+   Compiling fontique v0.11.1
+   Compiling swash v0.2.10
+   Compiling usvg v0.48.1
+   Compiling resvg v0.48.1
+   Compiling i-slint-common v1.18.1
+   Compiling i-slint-backend-selector v1.18.1
+   Compiling slint-build v1.18.1
    Compiling dupelens-app v0.8.0 (C:\Users\ihc\Documents\Clone PictureEcho\src\dupelens-app)
+   Compiling slint-macros v1.18.1
+   Compiling fixture-gen v0.8.0 (C:\Users\ihc\Documents\Clone PictureEcho\src\fixture-gen)
+   Compiling trash v5.2.9
+   Compiling accesskit_windows v0.34.0
+   Compiling dupelens-core v0.8.0 (C:\Users\ihc\Documents\Clone PictureEcho\src\dupelens-core)
+   Compiling accesskit_winit v0.33.2
+   Compiling parley v0.11.1
+   Compiling i-slint-core v1.18.1
+   Compiling i-slint-renderer-software v1.18.1
+   Compiling slint v1.18.1
    Compiling dupelens-keygen v0.8.0 (C:\Users\ihc\Documents\Clone PictureEcho\src\dupelens-keygen)
 warning: field `base` is never read
   --> fixture-gen\tests\truth.rs:27:5
@@ -14,8 +296,8 @@ warning: field `base` is never read
    = note: `#[warn(dead_code)]` (part of `#[warn(unused)]`) on by default
 
 warning: `fixture-gen` (test "truth") generated 1 warning
-    Finished `release` profile [optimized] target(s) in 3m 43s
-     Running unittests src\main.rs (target\release\deps\dupelens-11b23c04418c5dcb.exe)
+    Finished `release` profile [optimized] target(s) in 17m 06s
+     Running unittests src\main.rs (target\release\deps\dupelens-180a3ab7252f6a1f.exe)
 
 running 8 tests
 test folders::tests::protection_is_inherited_and_can_be_switched ... ok
@@ -29,21 +311,21 @@ test folders::tests::tree_rows ... ok
 
 test result: ok. 8 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
 
-     Running unittests src\lib.rs (target\release\deps\dupelens_core-43e577b806ca11b8.exe)
+     Running unittests src\lib.rs (target\release\deps\dupelens_core-61900b60744d1b30.exe)
 
 running 53 tests
-test doctext::tests::excerpt_is_short_and_clean ... ok
-test docsim::tests::short_texts_are_not_fingerprinted_and_scripts_other_than_latin_work ... ok
-test doctext::tests::plain_text_encodings_and_rtf ... ok
 test doctext::tests::text_read_as_the_wrong_encoding_is_repaired_and_real_text_is_left_alone ... ok
-test docsim::tests::same_words_in_any_layout_are_identical ... ok
+test docsim::tests::short_texts_are_not_fingerprinted_and_scripts_other_than_latin_work ... ok
+test docsim::tests::a_stricter_threshold_splits_what_a_looser_one_joins ... ok
+test docsim::tests::edits_lower_the_similarity_in_proportion ... ok
+test doctext::tests::excerpt_is_short_and_clean ... ok
+test docsim::tests::groups_collect_versions_of_one_document_and_leave_others_alone ... ok
+test doctext::tests::plain_text_encodings_and_rtf ... ok
 test doctext::tests::unreadable_scripts_are_recognised_but_real_text_is_not ... ok
 test doctext::tests::xml_text_keeps_split_words_together_and_separates_paragraphs ... ok
-test docsim::tests::a_stricter_threshold_splits_what_a_looser_one_joins ... ok
+test docsim::tests::same_words_in_any_layout_are_identical ... ok
 test dupfolders::tests::a_folder_that_is_part_of_another_is_reported_as_contained ... ok
 test dupfolders::tests::a_folder_with_a_unique_or_unscanned_file_is_never_a_copy ... ok
-test docsim::tests::groups_collect_versions_of_one_document_and_leave_others_alone ... ok
-test docsim::tests::edits_lower_the_similarity_in_proportion ... ok
 test dupfolders::tests::different_relative_names_do_not_match ... ok
 test dupfolders::tests::identical_folders_report_one_as_the_copy ... ok
 test dupfolders::tests::nested_folders_are_not_reported_twice_and_never_take_the_last_copy ... ok
@@ -53,32 +335,32 @@ test kinds::tests::kinds_by_extension ... ok
 test kinds::tests::protected_and_risky ... ok
 test kinds::tests::round_trip_u8 ... ok
 test license::tests::calendar_conversion ... ok
-test license::tests::revoked_ids_stop_working ... ok
-test license::tests::issued_key_verifies_and_reports_its_details ... ok
 test doctext::tests::unsupported_and_missing_files ... ok
+test license::tests::issued_key_verifies_and_reports_its_details ... ok
 test license::tests::typing_tolerances ... ok
+test license::tests::wrong_key_garbage_and_truncation_are_rejected ... ok
+test license::tests::revoked_ids_stop_working ... ok
 test license::tests::unicode_and_empty_names_work ... ok
 test photo::tests::exif_date_is_reformatted ... ok
-test license::tests::wrong_key_garbage_and_truncation_are_rejected ... ok
-test quota::tests::encode_decode_and_tamper_detection ... ok
 test dupfolders::tests::protected_folders_are_never_copies_and_win_as_original ... ok
-test quota::tests::registry_round_trip_on_a_throwaway_key ... ok
-test thumbs::tests::stale_mtime_misses ... ok
+test quota::tests::encode_decode_and_tamper_detection ... ok
 test thumbs::tests::evicts_oldest_within_budget ... ok
 test quota::tests::rollover_and_clock_rules ... ok
 test storage::tests::reader_policy ... ok
+test thumbs::tests::stale_mtime_misses ... ok
+test quota::tests::registry_round_trip_on_a_throwaway_key ... ok
+test license::tests::every_single_character_change_is_rejected ... ok
 test video::tests::a_still_picture_with_another_length_is_another_video ... ok
+test doctext::tests::office_and_open_document_text ... ok
 test video::tests::ffmpeg_header_text_is_understood ... ok
 test video::tests::flat_frames_carry_no_weight_and_too_few_informative_frames_never_match ... ok
 test video::tests::re_encodes_match_and_other_videos_do_not ... ok
-test video::tests::two_moments_of_one_scene_are_not_the_same_video ... ok
-test license::tests::every_single_character_change_is_rejected ... ok
-test video::tests::videos_that_hardly_change_are_judged_strictly ... ok
-test doctext::tests::office_and_open_document_text ... ok
-test photo::tests::embedded_preview_is_used_and_details_are_read ... ok
-test video::tests::groups_need_compatible_lengths ... ok
-test video::tests::the_bucket_path_for_huge_libraries_finds_the_same_groups ... ok
 test docsim::tests::many_documents_are_grouped_correctly_and_cancelling_stops ... ok
+test video::tests::groups_need_compatible_lengths ... ok
+test photo::tests::embedded_preview_is_used_and_details_are_read ... ok
+test video::tests::two_moments_of_one_scene_are_not_the_same_video ... ok
+test video::tests::videos_that_hardly_change_are_judged_strictly ... ok
+test video::tests::the_bucket_path_for_huge_libraries_finds_the_same_groups ... ok
 test photo::tests::preview_follows_orientation_and_mismatched_previews_are_ignored ... ok
 test audio::tests::info_and_length_rules ... ok
 test audio::tests::short_damaged_and_unsupported_files ... ok
@@ -86,43 +368,43 @@ test audio::tests::the_same_sound_in_other_forms_matches_and_other_music_does_no
 test audio::tests::groups_collect_copies_of_a_recording ... ok
 test audio::tests::the_sketch_path_for_huge_libraries_finds_the_same_groups ... ok
 
-test result: ok. 53 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.82s
+test result: ok. 53 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.99s
 
-     Running unittests src\main.rs (target\release\deps\dupelens_keygen-5842b55476d5003c.exe)
-
-running 0 tests
-
-test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
-
-     Running unittests src\main.rs (target\release\deps\fixture_gen-9fa7d8c0610a5e60.exe)
+     Running unittests src\main.rs (target\release\deps\dupelens_keygen-9616320a46274fd4.exe)
 
 running 0 tests
 
 test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
 
-     Running tests\anyfile.rs (target\release\deps\anyfile-9cc7086dabd81c1f.exe)
+     Running unittests src\main.rs (target\release\deps\fixture_gen-1ad29eaf70294374.exe)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests\anyfile.rs (target\release\deps\anyfile-3c71b5333ac18458.exe)
 
 running 8 tests
 test parallel_listing_can_be_cancelled_without_hanging ... ok
 test a_chosen_folder_inside_a_risky_name_is_still_scanned ... ok
 test kind_is_stored_and_old_rows_default_to_pictures ... ok
-test look_alike_stage_leaves_non_pictures_alone ... ok
 test videos_audio_and_documents_are_found_by_kind ... ok
+test look_alike_stage_leaves_non_pictures_alone ... ok
 test everything_mode_protects_programs_and_skips_risky_folders ... ok
 test reading_in_physical_order_gives_the_same_groups_and_records_disk_positions ... ok
 test listing_folders_in_parallel_finds_exactly_the_same_files ... ok
 
-test result: ok. 8 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.54s
+test result: ok. 8 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.64s
 
-     Running tests\audio.rs (target\release\deps\audio-838bac66e048f30d.exe)
+     Running tests\audio.rs (target\release\deps\audio-ea377effc6696888.exe)
 
 running 2 tests
 test one_recording_in_many_codecs_forms_one_group ... ok
 test rescans_and_a_stricter_setting ... ok
 
-test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.21s
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.19s
 
-     Running tests\docs.rs (target\release\deps\docs-69e8da5908e1bc43.exe)
+     Running tests\docs.rs (target\release\deps\docs-64748e42286ce1a4.exe)
 
 running 4 tests
 test the_document_stage_is_off_unless_asked_for ... ok
@@ -130,28 +412,37 @@ test versions_of_a_document_are_grouped_across_formats ... ok
 test a_stricter_setting_keeps_only_close_versions ... ok
 test rescans_read_only_what_changed ... ok
 
-test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.10s
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.11s
 
-     Running tests\extras.rs (target\release\deps\extras-cf40e68393fd48f0.exe)
+     Running tests\extras.rs (target\release\deps\extras-072fc2e4cd6223e5.exe)
 
 running 3 tests
 test empty_folders_found_rechecked_and_removed ... ok
 test lightroom_import_reads_a_copy_and_leaves_the_catalog_untouched ... ok
 test windows_photos_import_handles_both_layouts_and_missing_db ... ok
 
-test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.15s
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.09s
 
-     Running tests\folders.rs (target\release\deps\folders-d8a5dc91b17f27d0.exe)
+     Running tests\folders.rs (target\release\deps\folders-424aca833ce58c38.exe)
 
 running 4 tests
-test protection_decides_which_folder_may_go ... ok
-test a_plan_never_contains_a_protected_file ... ok
 test copies_are_found_from_a_real_scan ... ok
+test a_plan_never_contains_a_protected_file ... ok
+test protection_decides_which_folder_may_go ... ok
 test protection_matches_a_folder_typed_as_a_network_path ... ok
 
-test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.12s
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.13s
 
-     Running tests\holding.rs (target\release\deps\holding-faa892c2a475c9a4.exe)
+     Running tests\heic.rs (target\release\deps\heic-ac5298e0748674a5.exe)
+
+running 3 tests
+test heic_copies_and_the_same_photo_as_jpg_are_found ... ok
+test heic_pictures_are_decoded_upright ... ok
+test the_ffmpeg_way_also_turns_upright_and_damaged_files_are_reported ... ok
+
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.43s
+
+     Running tests\holding.rs (target\release\deps\holding-439fa053241c992a.exe)
 
 running 7 tests
 fixture written: 55 files, 9 exact groups
@@ -162,33 +453,33 @@ fixture written: 55 files, 9 exact groups
 fixture written: 55 files, 9 exact groups
 fixture written: 55 files, 9 exact groups
 test a_trimmed_plan_still_leaves_every_group_a_copy_and_acts_on_exactly_n_files ... ok
-test restore_never_overwrites_a_new_file_at_the_original_path ... ok
 test recycle_request_on_a_path_too_long_for_the_shell_is_held_not_deleted ... ok
 test purge_deletes_only_held_copies ... ok
 test held_files_inside_a_scanned_folder_are_not_rescanned ... ok
+test restore_never_overwrites_a_new_file_at_the_original_path ... ok
 test hold_then_restore_puts_every_file_back_unchanged ... ok
 test network_share_recycle_request_is_held_and_restorable ... ok
 
-test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.12s
+test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.21s
 
-     Running tests\inaccessible.rs (target\release\deps\inaccessible-68a53f68467106f8.exe)
+     Running tests\inaccessible.rs (target\release\deps\inaccessible-900beeed4b6a3071.exe)
 
 running 2 tests
 test exclusively_locked_file_is_reported_and_the_rest_still_groups ... ok
 test permission_denied_folder_is_reported_and_other_folders_are_scanned ... ok
 
-test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.17s
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.15s
 
-     Running tests\listing.rs (target\release\deps\listing-21e9126eba4dfcb0.exe)
+     Running tests\listing.rs (target\release\deps\listing-c433f9305efb2e06.exe)
 
 running 3 tests
 test folders_deeper_than_260_characters_are_listed ... ok
 test the_older_listing_used_for_network_shares_says_the_same ... ok
 test the_fast_listing_matches_the_ordinary_one ... ok
 
-test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.85s
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.69s
 
-     Running tests\proofs.rs (target\release\deps\proofs-7f38aff49348e9b7.exe)
+     Running tests\proofs.rs (target\release\deps\proofs-0184f027cf5b682f.exe)
 
 running 6 tests
 test reading_side_by_side_hashes_and_proves_in_one_pass ... ok
@@ -198,51 +489,51 @@ test re_read_everything_forgets_the_proofs ... ok
 test a_changed_copy_leaves_its_proven_group ... ok
 test a_touched_or_new_file_is_compared_again ... ok
 
-test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.15s
+test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.14s
 
-     Running tests\scope.rs (target\release\deps\scope-fc4ed30c96bc5498.exe)
+     Running tests\scope.rs (target\release\deps\scope-05960fb21a2c16ed.exe)
 
 running 3 tests
 test folder_chosen_twice_with_and_without_subfolders_includes_them ... ok
-test skipped_folders_and_only_this_folder ... ok
 test exclusion_on_a_network_path ... ok
+test skipped_folders_and_only_this_folder ... ok
 
 test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.05s
 
-     Running tests\truth.rs (target\release\deps\truth-f655298f9f5b6877.exe)
+     Running tests\truth.rs (target\release\deps\truth-946d3e084c2e0152.exe)
 
 running 9 tests
 fixture written: 55 files, 9 exact groups
 fixture written: 55 files, 9 exact groups
+fixture written: 55 files, 9 exact groups
+fixture written: 55 files, 9 exact groups
+fixture written: 55 files, 9 exact groups
+fixture written: 55 files, 9 exact groups
+fixture written: 55 files, 9 exact groups
 test exact_groups_match_ground_truth ... ok
-test overlapping_roots_are_pruned_and_not_double_counted ... ok
-fixture written: 55 files, 9 exact groups
-fixture written: 55 files, 9 exact groups
-fixture written: 55 files, 9 exact groups
-fixture written: 55 files, 9 exact groups
-fixture written: 55 files, 9 exact groups
-fixture written: 55 files, 9 exact groups
 test exclusions_by_absolute_path_and_by_folder_name_are_honoured ... ok
+fixture written: 55 files, 9 exact groups
+test overlapping_roots_are_pruned_and_not_double_counted ... ok
 test plan_refuses_to_remove_every_copy_and_rules_keep_one ... ok
 test move_action_revalidates_and_reports_partial_failure ... ok
-test similar_groups_precision_recall_and_exact_separation ... ok
 test permanent_delete_is_explicit_revalidated_and_keeps_one_copy ... ok
 mutations applied
+test similar_groups_precision_recall_and_exact_separation ... ok
 test rescan_reconciles_added_changed_renamed_missing ... ok
 bench dataset: 600 files, 33742895 bytes, dup 20%, similar 10%, seed 3
 test cancellation_stops_and_a_new_scan_completes ... ok
 
-test result: ok. 9 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 10.03s
+test result: ok. 9 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 14.26s
 
-     Running tests\video.rs (target\release\deps\video-d7d17d68172b2a83.exe)
+     Running tests\video.rs (target\release\deps\video-5fda1ca07cf12f36.exe)
 
 running 4 tests
 test real_footage_dump ... ignored
-test one_video_in_many_codecs_forms_one_group ... ok
 test rescans_are_free_and_missing_ffmpeg_is_reported ... ok
+test one_video_in_many_codecs_forms_one_group ... ok
 test a_video_replaced_by_another_video_is_looked_at_again ... ok
 
-test result: ok. 3 passed; 0 failed; 1 ignored; 0 measured; 0 filtered out; finished in 16.89s
+test result: ok. 3 passed; 0 failed; 1 ignored; 0 measured; 0 filtered out; finished in 18.94s
 
    Doc-tests dupelens_core
 

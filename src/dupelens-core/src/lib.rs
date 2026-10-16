@@ -7,6 +7,7 @@ pub mod doctext;
 pub mod docsim;
 pub mod dupfolders;
 pub mod hashing;
+pub mod heic;
 pub mod holding;
 pub mod identity;
 pub mod imaging;

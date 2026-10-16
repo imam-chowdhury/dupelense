@@ -14,6 +14,10 @@
 
 ## Product limits
 
+* **HEIC/HEIF (iPhone) and AVIF pictures** are shown and matched through Windows' own decoder, which needs Microsoft's free "HEIF Image
+  Extensions" and "HEVC Video Extensions" (AVIF: "AV1 Video Extension") from the Microsoft Store; without them FFmpeg is used if
+  installed, otherwise the picture is not shown or compared by looks (exact copies are still found) and the preview says what to
+  install. Live Photos are matched by their still picture only; the moving part (a separate .MOV) is a video like any other.
 * **Look-alike matching exists for pictures, documents (text), audio and video.** Look-alike video matching needs FFmpeg (a separate free
   program that DupeLens does not ship; without it videos are matched only when they are *identical*, byte for byte).
 * **Video matching** compares twelve pictures at fixed points of each video. It recognises re-encodes, other resolutions, qualities,

@@ -11,7 +11,7 @@ Status of each original behaviour is in `feature-matrix.md`; evidence IDs refer 
    the folders inside it (listed on demand, also on network shares); unticking one skips it and everything below it for
    every scan. Folders excluded in *Settings* show as "Never scanned (Settings)". Files left out this way are not reported
    as gone on the next scan and keep their cached fingerprints.
-   **What is looked at** (Scan page, "What to look for"): Pictures, Videos, Audio, Documents (PDF, Office, text), Archives and
+   **What is looked at** (Scan page, "What to look for"): Pictures (JPEG, PNG, GIF, BMP, TIFF, WebP, HEIC/HEIF from iPhones, AVIF), Videos, Audio, Documents (PDF, Office, text), Archives and
    "All other files" (any other type). Exact duplicates are found for every kind the same way: equal size, equal start/middle/end,
    equal whole-file fingerprint, then a byte-for-byte comparison. Only pictures also get thumbnails and look-alike matching; other
    kinds show a coloured kind badge and a details panel (type, size, dates, folder) with Open / Show in folder. "Ignore files

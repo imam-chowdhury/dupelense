@@ -1211,7 +1211,7 @@ checksum = "edf234dd1594d6dd434a8fb8cada51ddbbc593e40e4a01556a0b31c62da2775b"
 
 [[package]]
 name = "dupelens-app"
-version = "0.8.0"
+version = "0.9.0"
 dependencies = [
  "chrono",
  "dupelens-core",
@@ -1226,7 +1226,7 @@ dependencies = [
 
 [[package]]
 name = "dupelens-core"
-version = "0.8.0"
+version = "0.9.0"
 dependencies = [
  "blake3",
  "crossbeam-channel",
@@ -1244,13 +1244,14 @@ dependencies = [
  "tempfile",
  "thiserror 2.0.21",
  "trash",
+ "windows",
  "windows-sys 0.61.2",
  "zip",
 ]
 
 [[package]]
 name = "dupelens-keygen"
-version = "0.8.0"
+version = "0.9.0"
 dependencies = [
  "dupelens-core",
  "ed25519-dalek",
@@ -1488,7 +1489,7 @@ checksum = "1d674e81391d1e1ab681a28d99df07927c6d4aa5b027d7da16ba32d1d21ecd99"
 
 [[package]]
 name = "fixture-gen"
-version = "0.8.0"
+version = "0.9.0"
 dependencies = [
  "dupelens-core",
  "flate2",

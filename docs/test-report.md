@@ -1,7 +1,7 @@
 ﻿# Test report
 
 Run: `cargo test --release --workspace` on the shipped configuration (static CRT). Raw output: `bench\final\01-cargo-test.txt`.
-Result (v0.8.0): **115 passed, 0 failed**. Fixtures are generated on the fly by `fixture-gen`, whose ground
+Result (v0.9.0): **118 passed, 0 failed**. Fixtures are generated on the fly by `fixture-gen`, whose ground
 truth is derived *by construction* and shares no code with the detector.
 
 ## Automated tests
@@ -82,6 +82,8 @@ identical to the engine's result (`bench\final\02-engine-matrix.txt`). Similarit
 | Fast folder listing (v0.8.0) | 3 tests (`listing.rs`): the listing with file numbers equals the ordinary listing (names incl. Unicode, sizes, times, folders, 600 entries over several batches), its numbers equal the identities from opening the files, hard links share one number, folders deeper than 260 characters are listed; the older listing used for network shares (FileIdBothDirectoryInfo) gives the same entries and numbers |
 | Video, exactness (v0.8.0) | 3 more unit tests (two moments of one scene are not the same video although every frame looks alike; a still picture with another length is another video) and a regression test for a video file replaced by another one; real-footage segments `bench\final\28-video-real-segments.txt`: 48/48 copies, 0/120 different moments |
 | Verified earlier in the app (v0.8.0) | real app, three pairs of copies: first scan "Verified identical", 707 KB read; second scan "Verified identical (earlier scan)", 0 bytes read, and the summary says the groups were not read again and are re-read before removal (`bench\final\35-proof-ui-test.txt`, screenshot 75) |
+| HEIC/AVIF pictures (v0.9.0) | 3 tests (`heic.rs`, real HEIC files written with Windows' encoder during the test): decoded upright and turned the right way (orientation 6 -> portrait, clockwise), thumbnail and details size, the byte copy is an exact duplicate, the JPG and the turned HEIC of the same photo form one similar group, an unrelated photo is in none, FFmpeg's way also turns upright, a damaged .heic is reported |
+| HEIC in the app (v0.9.0) | real app, HEIC files written by Windows' encoder: thumbnails shown, the turned HEIC shown turned, PNG + HEIC + turned HEIC in one similar group, the byte copy an exact duplicate, an unrelated HEIC in no group (`bench\final\38-heic-ui-test.txt`, screenshots 76-77) |
 | Document benchmark (v0.5.0) | 2,002 documents in 1.7 s, 503 groups as planted (`bench\final\22`, `performance-report.md`) |
 | 100,000-group synthetic list | loads, scrolls, applies a rule; see performance report for latencies |
 

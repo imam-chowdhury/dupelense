@@ -15,7 +15,7 @@ pub enum Category {
     Archive = 5,
 }
 
-pub const PICTURE_EXT: &[&str] = &["jpg", "jpeg", "jpe", "jfif", "png", "gif", "bmp", "tif", "tiff", "webp", "heic", "heif"];
+pub const PICTURE_EXT: &[&str] = &["jpg", "jpeg", "jpe", "jfif", "png", "gif", "bmp", "tif", "tiff", "webp", "heic", "heif", "hif", "avif"];
 pub const VIDEO_EXT: &[&str] = &[
     "mp4", "m4v", "mov", "avi", "mkv", "wmv", "flv", "webm", "mpg", "mpeg", "mpe", "mts", "m2ts", "3gp", "3g2", "vob", "ogv", "divx", "asf", "rm", "rmvb",
 ];

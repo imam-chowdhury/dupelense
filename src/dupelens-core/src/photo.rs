@@ -176,6 +176,11 @@ pub fn photo_details(path: &Path) -> Result<PhotoDetails> {
                 }
             }
         }
+    } else if crate::heic::supports(path) {
+        if let Ok((w, h)) = crate::heic::dimensions(path) {
+            d.width = Some(w);
+            d.height = Some(h);
+        }
     } else if let Ok(r) = ImageReader::open(path).and_then(|r| r.with_guessed_format()) {
         if let Ok(dec) = r.into_decoder() {
             let (w, h) = dec.dimensions();

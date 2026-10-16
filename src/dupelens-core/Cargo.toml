@@ -22,6 +22,7 @@ pdf-extract = "0.12.1"
 zip = { version = "9.0.3", default-features = false, features = ["deflate"] }
 rusty-chromaprint = "0.3.0"
 symphonia = { version = "0.6.1", features = ["all"] }
+windows = { version = "0.62", features = ["Win32_Foundation", "Win32_Graphics_Imaging", "Win32_System_Com", "Win32_System_Com_StructuredStorage", "Win32_System_Variant"] }
 
 [dev-dependencies]
 tempfile = "3"

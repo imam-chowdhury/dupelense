@@ -292,6 +292,32 @@ pub fn fingerprint_file(ffmpeg: &Path, path: &Path) -> std::result::Result<Video
     Ok(VideoPrint { duration_ms: (seconds * 1000.0).round().min(u32::MAX as f64) as u32, frames })
 }
 
+/// A still picture that FFmpeg can read (HEIC, AVIF...) as RGBA, upright, longest side at most `max_side`.
+pub fn still_rgba(ffmpeg: &Path, path: &Path, max_side: u32) -> std::result::Result<(u32, u32, Vec<u8>), VideoError> {
+    let args: Vec<String> = [
+        "-loglevel",
+        "error",
+        "-i",
+        &path.to_string_lossy(),
+        "-frames:v",
+        "1",
+        "-vf",
+        &format!("scale=w='min({max_side},iw)':h='min({max_side},ih)':force_original_aspect_ratio=decrease:flags=area"),
+        "-f",
+        "image2pipe",
+        "-vcodec",
+        "png",
+        "-",
+    ]
+    .iter()
+    .map(|s| s.to_string())
+    .collect();
+    let r = run(ffmpeg, &args, Duration::from_secs(30))?;
+    let img = image::load_from_memory_with_format(&r.stdout, image::ImageFormat::Png).map_err(|e| VideoError::Unreadable(format!("no picture: {e}")))?;
+    let rgba = img.to_rgba8();
+    Ok((rgba.width(), rgba.height(), rgba.into_raw()))
+}
+
 /// A frame of the video (about a tenth into it) as an RGBA picture whose longest side is at most `max_side`.
 pub fn thumbnail_rgba(ffmpeg: &Path, path: &Path, max_side: u32) -> std::result::Result<(u32, u32, Vec<u8>), VideoError> {
     let i = info(ffmpeg, path)?;

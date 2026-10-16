@@ -277,3 +277,18 @@ D-034 (2026-10-16) Identities on network shares, and a guard against wrong file 
     listing falls back to FileIdBothDirectoryInfo (same numbers; test `listing.rs` checks both agree locally). Checked read-only on the
     NAS (`examples/idprobe.rs`): 30,000 files in 1,318 folders listed in 5.1 s, every file numbered, no number shared, and 2,000 of 2,000
     sampled files gave the same number when opened. Opening a file there costs 3.2 ms, so every candidate saves about 3 ms.
+
+D-035 (2026-10-16) HEIC/HEIF (iPhone) and AVIF pictures (v0.9.0).
+  - Decoder: Windows Imaging Component with Microsoft's "HEIF Image Extensions" + "HEVC Video Extensions" (AVIF: "AV1 Video
+    Extension"), which Windows 10/11 usually has; nothing is shipped (`heic.rs`, crate `windows` 0.62, already in the build through the
+    UI toolkit). Second way: FFmpeg, when installed (FFmpeg 7.1+ reads HEIF, including the tiled pictures phones write). Rejected:
+    bundling libheif + libde265 (LGPL DLLs, a C build chain, and HEVC patent questions for a shipped decoder).
+  - Rotation: Windows' HEIF decoder applies the picture's stored rotation itself, and reports the upright size (checked with a picture
+    written with orientation 6: read back 800 x 1240 from 1240 x 800). DupeLens therefore does NOT rotate again (doing it would turn
+    iPhone pictures sideways); FFmpeg also applies the rotation (test). The HEIF standard says the stored rotation is the one to apply.
+  - Used everywhere a picture is decoded: thumbnails, the preview, the details (size), similar-picture matching (decoded at 256 px).
+    Exact copies of HEIC files were already found (bytes).
+  - Tests (`fixture-gen/tests/heic.rs`): HEIC files are written during the test with Windows' own HEIF encoder (`heic::write_heic`);
+    upright decoding and the direction of the turn, thumbnails, details size, exact copies, the same photo as JPG + HEIC + turned HEIC
+    in one similar group, an unrelated HEIC in none, FFmpeg's way, a damaged file reported. Not tested with real iPhone files (none
+    were available); a real-phone check is recommended.
