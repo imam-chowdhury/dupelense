@@ -26,7 +26,7 @@ day; a licence key removes the limit. Decision record: `decisions.md` D-023.
 
 ## Issuing keys
 The tool `dupelens-keygen` is **not** part of the installer or the zip. Build it with `cargo build --release -p dupelens-keygen`
-(in `src\`); it is `src\target\release\dupelens-keygen.exe`.
+(in `src\`); the build output is on D: (`D:\DupeLens-build\release\dupelens-keygen.exe`, see `src\.cargo\config.toml`). A copy to use is kept in `%USERPROFILE%\DupeLens-Keys\dupelens-keygen.exe`, next to the private key, so cleaning the build folder never removes it: run `& "$env:USERPROFILE\DupeLens-Keys\dupelens-keygen.exe" issue "Customer name"`.
 
 ```
 dupelens-keygen issue "Customer name"     create a key (prints it and appends it to issued.csv)

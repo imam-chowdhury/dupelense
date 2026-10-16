@@ -3,6 +3,8 @@
 param([switch]$SkipBuild, [switch]$SkipTest)
 $ErrorActionPreference = "Stop"
 $ws = "C:\Users\ihc\Documents\Clone PictureEcho"
+# build output folder (D:\DupeLens-build, see src\.cargo\config.toml)
+Push-Location "C:\Users\ihc\Documents\Clone PictureEcho\src"; $target = ((& "$env:USERPROFILE\.cargo\bin\cargo.exe" metadata --format-version 1 --no-deps) | ConvertFrom-Json).target_directory; Pop-Location
 $env:Path = "$env:USERPROFILE\.cargo\bin;" + $env:Path
 $iscc = "$env:LOCALAPPDATA\Programs\Inno Setup 6\ISCC.exe"
 if (-not (Test-Path $iscc)) { $iscc = "C:\Program Files (x86)\Inno Setup 6\ISCC.exe" }
@@ -13,7 +15,7 @@ if (-not $SkipBuild) {
 }
 $stage = "$ws\dist\DupeLens-$ver"
 New-Item -ItemType Directory -Force $stage | Out-Null
-Copy-Item "$ws\src\target\release\dupelens.exe" "$stage\dupelens.exe" -Force
+Copy-Item "$target\release\dupelens.exe" "$stage\dupelens.exe" -Force
 # the shipped demo must not contain paths over 260 characters (Setup and the Explorer zip extractor cannot create them)
 robocopy "$ws\dist\DupeLens\demo-pristine" "$stage\demo-pristine" /MIR /XD L /NFL /NDL /NJH /NJS /NP | Out-Null
 $long = Get-ChildItem "$stage\demo-pristine" -Recurse -File | Where-Object { $_.FullName.Length - $stage.Length -gt 120 }

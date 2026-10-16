@@ -10,7 +10,7 @@
 ## Commands (run from `src\`)
 
 ```powershell
-cargo build --release -p dupelens-app          # target\release\dupelens.exe
+cargo build --release -p dupelens-app          # D:\DupeLens-build\release\dupelens.exe (build output is on D:, src\.cargo\config.toml)
 cargo test  --release --workspace              # engine + integration tests (fixtures are generated on the fly)
 cargo build --release -p fixture-gen           # fixture / benchmark dataset generator
 cargo build --release -p dupelens-core --example bench --example quality --example iotest --example decodebench
@@ -19,9 +19,9 @@ cargo build --release -p dupelens-core --example bench --example quality --examp
 Generate fixtures and datasets:
 
 ```powershell
-target\release\fixture-gen.exe gen    ..\fixtures\demo 1                 # labelled demo set + manifest.json
-target\release\fixture-gen.exe mutate ..\fixtures\demo                   # add/edit/rename/delete + expected-after.json
-target\release\fixture-gen.exe bench  ..\bench\data\ssd-10k 10000 20 10 42  # 10k files, 20 % exact copies, 10 % similar
+D:\DupeLens-build\release\fixture-gen.exe gen    ..\fixtures\demo 1                 # labelled demo set + manifest.json
+D:\DupeLens-build\release\fixture-gen.exe mutate ..\fixtures\demo                   # add/edit/rename/delete + expected-after.json
+D:\DupeLens-build\release\fixture-gen.exe bench  ..\bench\data\ssd-10k 10000 20 10 42  # 10k files, 20 % exact copies, 10 % similar
 ```
 
 Benchmarks and UI checks (from the workspace root; they use the packaged exe in `dist\DupeLens`):

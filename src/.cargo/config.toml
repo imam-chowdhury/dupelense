@@ -1,2 +1,6 @@
+# Build output lives on D: because C: is nearly full (cargo metadata / the scripts in tools\ find it there).
+[build]
+target-dir = "D:/DupeLens-build"
+
 [target.x86_64-pc-windows-msvc]
 rustflags = ["-C", "target-feature=+crt-static"]

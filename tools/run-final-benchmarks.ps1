@@ -1,5 +1,7 @@
 # Runs the full verification + benchmark suite against the shipped binary and writes results to bench\final\.
 $ws = "C:\Users\ihc\Documents\Clone PictureEcho"
+# build output folder (D:\DupeLens-build, see src\.cargo\config.toml)
+Push-Location "C:\Users\ihc\Documents\Clone PictureEcho\src"; $target = ((& "$env:USERPROFILE\.cargo\bin\cargo.exe" metadata --format-version 1 --no-deps) | ConvertFrom-Json).target_directory; Pop-Location
 $env:Path = "$env:USERPROFILE\.cargo\bin;" + $env:Path
 $out = "$ws\bench\final"; New-Item -ItemType Directory -Force $out | Out-Null
 Get-Process dupelens -ErrorAction SilentlyContinue | Stop-Process -Force
@@ -24,8 +26,8 @@ foreach ($c in $cases) { & "$ws\tools\bench-engine.ps1" -Dir $c.d -Label $c.l -E
 
 # 3. similarity quality
 Reset "03-similarity-quality.txt"
-foreach ($t in 4, 6, 8) { & "$ws\src\target\release\examples\quality.exe" "$ws\bench\data\ssd-10k" --threshold $t | ForEach-Object { Log "03-similarity-quality.txt" "$_" } }
-& "$ws\src\target\release\examples\quality.exe" "$ws\bench\data\ssd-10k" --threshold 6 --no-rotation | ForEach-Object { Log "03-similarity-quality.txt" "(no rotation invariance) $_" }
+foreach ($t in 4, 6, 8) { & "$target\release\examples\quality.exe" "$ws\bench\data\ssd-10k" --threshold $t | ForEach-Object { Log "03-similarity-quality.txt" "$_" } }
+& "$target\release\examples\quality.exe" "$ws\bench\data\ssd-10k" --threshold 6 --no-rotation | ForEach-Object { Log "03-similarity-quality.txt" "(no rotation invariance) $_" }
 
 # 4. app-level scans
 Reset "04-app-scans.txt"
